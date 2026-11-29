@@ -20,7 +20,7 @@ import {
 } from "react"
 import { flushSync } from "react-dom"
 import { connectEvents } from "@common/events"
-import { ApiError, AuthError, TimeoutError, errorMessage } from "@common/http"
+import { ApiError, AuthError, errorMessage } from "@common/http"
 import {
 	drop as dropCourse,
 	enroll as enrollInCourse,
@@ -93,11 +93,10 @@ function actionButtons(): HTMLElement[] {
 }
 
 // A read is asked again when the failure may pass on its own: no
-// answer at all, or the server saying it was overloaded or failed.
+// answer at all, or the server saying it was overloaded or failed. Not
+// a timeout (an ApiError coded "timeout"): the server is already too
+// slow, and each retry would wait another 30s while adding load.
 function transient(err: unknown): boolean {
-	if (err instanceof TimeoutError) {
-		return true
-	}
 	if (err instanceof ApiError) {
 		return err.code === "unavailable" || err.code === "internal"
 	}
