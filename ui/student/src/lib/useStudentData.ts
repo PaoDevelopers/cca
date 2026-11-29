@@ -20,7 +20,7 @@ import {
 } from "react"
 import { flushSync } from "react-dom"
 import { connectEvents } from "@common/events"
-import { AuthError, errorMessage } from "@common/http"
+import { ApiError, AuthError, TimeoutError, errorMessage } from "@common/http"
 import {
 	drop as dropCourse,
 	enroll as enrollInCourse,
@@ -92,6 +92,40 @@ function actionButtons(): HTMLElement[] {
 	)
 }
 
+// A read is asked again when the failure may pass on its own: no
+// answer at all, or the server saying it was overloaded or failed.
+function transient(err: unknown): boolean {
+	if (err instanceof TimeoutError) {
+		return true
+	}
+	if (err instanceof ApiError) {
+		return err.code === "unavailable" || err.code === "internal"
+	}
+	return err instanceof Error
+}
+
+const readAttempts = 5
+const retryBase = 1000
+const retryCap = 15000
+
+// Full jitter, because the failures worth retrying arrive together:
+// every open page refetches at the instant the window opens, and pages
+// that all retried after the same delay would be refused together again.
+async function retried<T>(read: () => Promise<T>, attempt = 0): Promise<T> {
+	try {
+		return await read()
+	} catch (err) {
+		if (attempt + 1 >= readAttempts || !transient(err)) {
+			throw err
+		}
+		const ceiling = Math.min(retryCap, retryBase * 2 ** attempt)
+		await new Promise<void>((resolve): void => {
+			window.setTimeout(resolve, Math.random() * ceiling)
+		})
+		return retried(read, attempt + 1)
+	}
+}
+
 export function useStudentData(): StudentData {
 	const [user, setUser] = useState<StudentInfo | null>(null)
 	const [courses, setCourses] = useState<Course[]>([])
@@ -145,13 +179,13 @@ export function useStudentData(): StudentData {
 	// refused.
 	const load = useCallback(async (): Promise<void> => {
 		const results = await Promise.allSettled([
-			fetchUser().then(setUser),
-			fetchCourses().then(setCourses),
-			fetchPeriods().then(setPeriods),
-			fetchCategories().then(setCategories),
-			fetchGrades().then(setGrades),
-			fetchEnrollments().then(setEnrollments),
-			fetchEligibility().then(setEligibility),
+			retried(fetchUser).then(setUser),
+			retried(fetchCourses).then(setCourses),
+			retried(fetchPeriods).then(setPeriods),
+			retried(fetchCategories).then(setCategories),
+			retried(fetchGrades).then(setGrades),
+			retried(fetchEnrollments).then(setEnrollments),
+			retried(fetchEligibility).then(setEligibility),
 		])
 
 		// One message, from the first failure. Seven copies of "the
@@ -174,7 +208,7 @@ export function useStudentData(): StudentData {
 
 	const pull = useCallback(
 		<T>(loader: () => Promise<T>, set: (value: T) => void): void => {
-			loader()
+			retried(loader)
 				.then(set)
 				.catch((err: unknown): void => {
 					report(err, "Refresh failed")
