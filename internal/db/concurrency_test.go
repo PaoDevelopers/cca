@@ -151,6 +151,70 @@ func TestRefusalDoesNotWaitForCourseLock(t *testing.T) {
 	expectCodes(t, err, "capacity:s2:RACE")
 }
 
+// The locked re-check is the authoritative one, so it has to judge the
+// window as it is when the lock is granted. A click that queued while
+// the window was open and got the lock after it closed is refused.
+func TestWindowClosedWhileQueuedForTheLockRefuses(t *testing.T) {
+	t.Parallel()
+	pool, _ := fresh(t)
+
+	seedRace(t, pool, 1, 10)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+
+	defer func() { _ = holder.Rollback(ctx) }()
+
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM courses WHERE id = 'RACE' FOR UPDATE`); err != nil {
+		t.Fatalf("hold course lock: %v", err)
+	}
+
+	student, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	defer student.Release()
+
+	var pid int32
+	if err := student.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatalf("backend pid: %v", err)
+	}
+
+	enrolled := make(chan error, 1)
+
+	go func() {
+		enrolled <- db.New(student).SelfEnroll(ctx, db.SelfEnrollParams{PStudentID: "s1", PCourseID: "RACE"})
+	}()
+
+	for waiting := false; !waiting; {
+		if err := pool.QueryRow(ctx, `SELECT coalesce(wait_event_type = 'Lock', FALSE)
+			FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&waiting); err != nil {
+			t.Fatalf("the enrollment never queued for the course lock: %v", err)
+		}
+
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	exec(t, pool, `UPDATE grades SET closes_at = now() WHERE id = 'Y9'`)
+
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatalf("release course lock: %v", err)
+	}
+
+	if err := <-enrolled; pgCode(err) != "YKG01" {
+		t.Fatalf("an enrollment that got the lock after the close gave %v, want YKG01", err)
+	}
+
+	if n := count(t, pool, `SELECT count(*) FROM enrollments`); n != 0 {
+		t.Fatalf("%d enrollment(s) written after the window closed", n)
+	}
+}
+
 // raceCourse restates the RACE course as seeded, with the timetable
 // and capacity the caller wants to move it to. Editing is
 // declarative, so a caller that wants to change one thing still
