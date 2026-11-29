@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -164,9 +163,10 @@ func (app *Server) handleStuAPIMyEnrollments(w http.ResponseWriter, r *http.Requ
 
 	err = write.call(ctx, app.queries, sui.ID, body)
 
-	// A write that timed out mid-statement may still have committed, so
-	// the pages watching it are told to look, whatever the student is told.
-	if err == nil || !writeChangedNothing(err) {
+	// A write that timed out mid-statement may have committed just before
+	// pgx cancelled it, so the pages watching it are told to look,
+	// whatever the student is told.
+	if err == nil || pgconn.Timeout(err) {
 		app.wsHub.BroadcastToStudentsAndAdmins([]string{sui.ID}, WSMessage("invalidate_enrollments"))
 		app.broadcastCourseCounts(write.coursesTouched(body))
 	}
@@ -201,13 +201,4 @@ func (app *Server) respondWithEnrollments(w http.ResponseWriter, r *http.Request
 	}
 
 	app.writeJSON(r, w, enrollments, slog.String("student_id", studentID))
-}
-
-// writeChangedNothing reports whether a failed write certainly left the
-// database as it was: the server refused the statement, which rolls
-// back its autocommit, or the driver says nothing reached the server.
-func writeChangedNothing(err error) bool {
-	_, refused := errors.AsType[*pgconn.PgError](err)
-
-	return refused || pgconn.SafeToRetry(err)
 }

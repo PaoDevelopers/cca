@@ -1,17 +1,11 @@
 package web //nolint:testpackage
 
 import (
-	"context"
-	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestStudentEnrollmentWritesNotifyTheStudentsOwnSessions(t *testing.T) {
@@ -57,35 +51,6 @@ func TestStudentEnrollmentWritesNotifyTheStudentsOwnSessions(t *testing.T) {
 
 			if got := adminSession.takePending(); !slices.Contains(got, want) {
 				t.Errorf("the administrator session got %v, want it to contain %q", got, want)
-			}
-		})
-	}
-}
-
-type safeToRetryError struct{}
-
-func (safeToRetryError) Error() string     { return "never sent" }
-func (safeToRetryError) SafeToRetry() bool { return true }
-
-func TestOnlyACertainFailureSkipsTheBroadcast(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name    string
-		err     error
-		nothing bool
-	}{
-		{"a deadlock the server rolled back", fmt.Errorf("self enroll: %w", &pgconn.PgError{Code: "40P01"}), true},
-		{"a refusal by the window gate", &pgconn.PgError{Code: "YKG01"}, true},
-		{"a failure before anything was sent", fmt.Errorf("self enroll: %w", safeToRetryError{}), true},
-		{"the write ceiling firing mid-statement", fmt.Errorf("self enroll: %w", context.DeadlineExceeded), false},
-		{"a read timeout on the connection", &net.OpError{Op: "read", Net: "tcp", Err: os.ErrDeadlineExceeded}, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := writeChangedNothing(tt.err); got != tt.nothing {
-				t.Errorf("writeChangedNothing(%v) = %v, want %v", tt.err, got, tt.nothing)
 			}
 		})
 	}
