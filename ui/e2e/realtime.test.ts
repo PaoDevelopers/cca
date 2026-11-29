@@ -209,4 +209,75 @@ describe("realtime", (): void => {
 			.getByRole("button", { name: /Enroll\b.*\bin Chess/ })
 			.waitFor({ timeout: 20_000 })
 	})
+
+	// Every open page asks for the grades at the instant the window
+	// opens, which is when a read is most likely to be refused, and that
+	// one read is the only thing that can turn the buttons on.
+	it("retries a refused grades read when the window opens", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+
+		stack.exec(
+			`UPDATE grades SET opens_at = NULL, closes_at = NULL
+			WHERE id = 'Y9'`,
+		)
+
+		try {
+			const context = await stack.contextFor("student", subjects.alice)
+			const page = await context.newPage()
+			await page.goto("/student/")
+			await page.getByRole("button", { name: /All courses/ }).click()
+			await page
+				.getByText(/Enrollment closed/)
+				.first()
+				.waitFor()
+
+			let refused = 0
+			await page.route(
+				"**/student/api/grades",
+				async (route): Promise<void> => {
+					if (refused < 2) {
+						refused++
+						await route.fulfill({
+							status: 503,
+							contentType: "application/json",
+							body: JSON.stringify({
+								error: {
+									code: "unavailable",
+									message: "The server is busy; try again.",
+								},
+							}),
+						})
+					} else {
+						await route.continue()
+					}
+				},
+			)
+
+			const adminContext = await stack.contextFor("admin", subjects.admin)
+			const admin = await adminContext.newPage()
+			const opened = await admin.request.post(
+				"/admin/api/grades/Y9/window/open",
+			)
+			assert.equal(
+				opened.status(),
+				204,
+				`opening the window failed: ${await opened.text()}`,
+			)
+
+			await page
+				.getByRole("button", { name: /Enroll\b.*\bin Chess/ })
+				.waitFor({ timeout: 20_000 })
+			assert.equal(
+				refused,
+				2,
+				"the refused grades reads were not retried",
+			)
+		} finally {
+			stack.exec(
+				`UPDATE grades SET opens_at = now() - interval '1 hour',
+					closes_at = NULL WHERE id = 'Y9'`,
+			)
+		}
+	})
 })
