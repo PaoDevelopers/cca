@@ -469,7 +469,7 @@ func dbErrorDetail(err error, deleting bool) (status int, detail apiErrorDetail,
 		// simply collided. Reporting it as a server error would send
 		// the administrator looking for a fault that is not there.
 		detail.Code = codeConflict
-		detail.Message = "Another administrator was writing at the same time; try again"
+		detail.Message = "Someone else was changing this at the same time; try again"
 
 		return http.StatusConflict, detail, true
 	}
