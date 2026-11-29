@@ -14,8 +14,10 @@ SELECT
 	name,
 	opens_at,
 	closes_at,
-	(opens_at IS NOT NULL AND opens_at <= now()
-		AND (closes_at IS NULL OR now() < closes_at)) AS is_open,
+	-- The clock, not now(): the writes re-check after waiting for
+	-- locks, and now() is when their transaction began.
+	(opens_at IS NOT NULL AND opens_at <= clock_timestamp()
+		AND (closes_at IS NULL OR clock_timestamp() < closes_at)) AS is_open,
 	max_budgeted_periods,
 	min_distinct_categories,
 	sort_order

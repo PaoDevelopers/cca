@@ -5,6 +5,31 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
+## Window openness read from the clock
+
+Fingerprint `e4317bca…ad5d`. Schema version unchanged (2).
+
+`v_grades.is_open` now compares the window bounds with
+`clock_timestamp()` instead of `now()`. `self_enroll`, `self_swap` and
+`self_drop` re-check the window after waiting for row locks, and `now()`
+is when their transaction began, so a click that queued before the
+window closed and got its locks after the close still went through. It
+is now refused. Columns are unchanged.
+
+Either binary works with either definition, so this can be applied
+before or after deploying. Apply it while no enrollment window is
+open. Replacing the view waits for every running query that reads it,
+including student writes queued on a course lock, and every new read
+of `v_grades` waits behind the replacement. The `lock_timeout` makes it
+give up instead of stalling the site:
+
+```sh
+sed -n '/^CREATE VIEW v_grades AS/,/^FROM grades;/p' \
+	internal/db/schemas/0009_grade_views.sql |
+	sed 's/^CREATE VIEW/CREATE OR REPLACE VIEW/' |
+	PGOPTIONS='-c lock_timeout=3s' psql -v ON_ERROR_STOP=1 -1 cca
+```
+
 ## Import rows decided later
 
 Fingerprint `b0d4ded5…3b38`. **Schema version 1 → 2.**

@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -159,7 +161,17 @@ func (app *Server) handleStuAPIMyEnrollments(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err := write.call(ctx, app.queries, sui.ID, body); err != nil {
+	err = write.call(ctx, app.queries, sui.ID, body)
+
+	// A write that timed out mid-statement may have committed just before
+	// pgx cancelled it, so the pages watching it are told to look,
+	// whatever the student is told.
+	if err == nil || pgconn.Timeout(err) {
+		app.wsHub.BroadcastToStudentsAndAdmins([]string{sui.ID}, WSMessage("invalidate_enrollments"))
+		app.broadcastCourseCounts(write.coursesTouched(body))
+	}
+
+	if err != nil {
 		app.apiDBError(r, w, err,
 			slog.String("operation", write.operation),
 			slog.String("student_id", sui.ID), slog.String("course_id", body.CourseID))
@@ -170,8 +182,6 @@ func (app *Server) handleStuAPIMyEnrollments(w http.ResponseWriter, r *http.Requ
 	app.logInfo(r, write.logMessage,
 		slog.String("student_id", sui.ID), slog.String("course_id", body.CourseID),
 		slog.Any("replacing", body.Replacing))
-	app.wsHub.BroadcastToStudentsAndAdmins([]string{sui.ID}, WSMessage("invalidate_enrollments"))
-	app.broadcastCourseCounts(write.coursesTouched(body))
 
 	// Every write answers with the resulting enrollment set, so a
 	// client never has to guess what its change did and never shows a
