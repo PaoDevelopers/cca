@@ -17,13 +17,17 @@ window closed and got its locks after the close still went through. It
 is now refused. Columns are unchanged.
 
 Either binary works with either definition, so this can be applied
-before or after deploying, without downtime:
+before or after deploying. Apply it while no enrollment window is
+open. Replacing the view waits for every running query that reads it,
+including student writes queued on a course lock, and every new read
+of `v_grades` waits behind the replacement. The `lock_timeout` makes it
+give up instead of stalling the site:
 
 ```sh
 sed -n '/^CREATE VIEW v_grades AS/,/^FROM grades;/p' \
 	internal/db/schemas/0009_grade_views.sql |
 	sed 's/^CREATE VIEW/CREATE OR REPLACE VIEW/' |
-	psql -v ON_ERROR_STOP=1 -1 cca
+	PGOPTIONS='-c lock_timeout=3s' psql -v ON_ERROR_STOP=1 -1 cca
 ```
 
 ## Import rows decided later
