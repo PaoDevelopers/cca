@@ -1525,4 +1525,73 @@ CH,s9999,true,true
 			"select-all was offered over a list the filter failed to narrow",
 		)
 	})
+
+	it("keeps a course's planning and adds a student from its row", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const page = await adminPage("#/courses")
+
+		try {
+			const row = page.locator("tr", { hasText: "Chess" })
+			const keep = row.getByLabel("Keep Chess for the next block")
+			const status = row.getByLabel("Status for Chess")
+			await keep.waitFor()
+
+			const kept = page.waitForResponse((r): boolean =>
+				r.url().endsWith("/admin/api/courses/CH/planning"),
+			)
+			await keep.click()
+			assert.equal((await kept).status(), 204)
+			const reviewed = page.waitForResponse((r): boolean =>
+				r.url().endsWith("/admin/api/courses/CH/planning"),
+			)
+			await status.selectOption("Approved")
+			assert.equal((await reviewed).status(), 204)
+
+			await page.reload()
+			await keep.waitFor()
+			assert.equal(await keep.isChecked(), true, "Keep did not persist")
+			assert.equal(
+				await status.inputValue(),
+				"Approved",
+				"Status did not persist",
+			)
+
+			const unknown = await page.request.put(
+				"/admin/api/courses/CH/planning",
+				{ data: { review_status: "Maybe" } },
+			)
+			assert.equal(unknown.status(), 400, "an unknown status was stored")
+
+			await row
+				.getByRole("button", { name: "Add student to Chess" })
+				.click()
+			const dialog = page.getByRole("dialog", {
+				name: "Add student to Chess",
+			})
+			await dialog
+				.getByLabel("First name, surname or student number")
+				.fill("Alice")
+			await dialog.getByRole("radio", { name: /Alice Example/ }).check()
+			await dialog
+				.getByRole("button", { name: "Add", exact: true })
+				.click()
+			await page.getByText("Alice Example added to Chess.").waitFor()
+
+			await page.goto("/admin/#/enrollments?q=course:CH")
+			const enrollment = page.locator("tr", { hasText: subjects.alice })
+			await enrollment.waitFor()
+			// Placed as droppable and outside the budget, which this
+			// table calls an invitation.
+			assert.match(await enrollment.innerText(), /\bInvitation\b/)
+		} finally {
+			await page.request.delete("/admin/api/enrollments", {
+				data: { course_id: "CH", student_ids: [subjects.alice] },
+			})
+			stack.exec(
+				`UPDATE courses SET keep_for_next_block = false,
+					review_status = 'Not reviewed' WHERE id = 'CH'`,
+			)
+		}
+	})
 })

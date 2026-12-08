@@ -58,15 +58,26 @@ const sortKeys = {
 type SortKey = keyof typeof sortKeys
 
 const optionalColumns = [
-	"ID", "Keep", "Status", "Category", "Periods", "Term", "Students", "Invite only",
+	"ID",
+	"Keep",
+	"Status",
+	"Category",
+	"Periods",
+	"Term",
+	"Students",
+	"Invite only",
 ] as const
 type OptionalColumn = (typeof optionalColumns)[number]
 const storageKey = "cca-admin.courses.hidden-columns"
 
 function loadHiddenColumns(): OptionalColumn[] {
 	try {
-		const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]")
-		return optionalColumns.filter((label) => Array.isArray(saved) && saved.includes(label))
+		const saved: unknown = JSON.parse(
+			localStorage.getItem(storageKey) ?? "[]",
+		)
+		return optionalColumns.filter(
+			(label): boolean => Array.isArray(saved) && saved.includes(label),
+		)
 	} catch {
 		return []
 	}
@@ -75,11 +86,13 @@ function loadHiddenColumns(): OptionalColumn[] {
 export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
 	const [placingID, setPlacingID] = useState<string | null>(null)
-	const placing = data.courses.find((course) => course.id === placingID)
+	const placing = data.courses.find(
+		(course): boolean => course.id === placingID,
+	)
 	const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
 	function toggleColumn(label: OptionalColumn): void {
 		const next = hiddenColumns.includes(label)
-			? hiddenColumns.filter((column) => column !== label)
+			? hiddenColumns.filter((column): boolean => column !== label)
 			: [...hiddenColumns, label]
 		setHiddenColumns(next)
 		try {
@@ -92,7 +105,14 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 		if (placingID === null) {
 			data.want("courses", "categories", "periods", "grades")
 		} else {
-			data.want("courses", "categories", "periods", "grades", "students", "enrollments")
+			data.want(
+				"courses",
+				"categories",
+				"periods",
+				"grades",
+				"students",
+				"enrollments",
+			)
 		}
 	}, [data, placingID])
 
@@ -297,12 +317,20 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 			</div>
 
 			<details className="rounded-lg border border-border">
-				<summary className="cursor-pointer px-4 py-2 text-sm font-medium">Choose columns</summary>
+				<summary className="cursor-pointer px-4 py-2 text-sm font-medium">
+					Choose columns
+				</summary>
 				<fieldset className="flex flex-wrap gap-x-5 gap-y-2 px-4 pb-3">
 					<legend className="sr-only">Visible course columns</legend>
-					{optionalColumns.map((label) => (
-						<label key={label} className="flex items-center gap-2 text-sm">
-							<Checkbox checked={!hiddenColumns.includes(label)} onChange={() => toggleColumn(label)} />
+					{optionalColumns.map((label): ReactElement => (
+						<label
+							key={label}
+							className="flex items-center gap-2 text-sm"
+						>
+							<Checkbox
+								checked={!hiddenColumns.includes(label)}
+								onChange={(): void => toggleColumn(label)}
+							/>
 							{label}
 						</label>
 					))}
@@ -426,7 +454,9 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 							</TableCell>
 							{!hiddenColumns.includes("ID") && (
 								<TableCell>
-									<code className="font-medium">{course.id}</code>
+									<code className="font-medium">
+										{course.id}
+									</code>
 								</TableCell>
 							)}
 							{!hiddenColumns.includes("Keep") && (
@@ -435,11 +465,16 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 										aria-label={`Keep ${course.name} for the next block`}
 										checked={course.keep_for_next_block}
 										onChange={(event): void => {
-											const keep = event.currentTarget.checked
-											void run(() =>
-												updateCoursePlanning(course.id, {
-													keep_for_next_block: keep,
-												}),
+											const keep =
+												event.currentTarget.checked
+											void run((): Promise<void> =>
+												updateCoursePlanning(
+													course.id,
+													{
+														keep_for_next_block:
+															keep,
+													},
+												),
 											)
 										}}
 									/>
@@ -450,20 +485,28 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 									<select
 										aria-label={`Status for ${course.name}`}
 										className="course-review-status"
-									data-status={course.review_status}
+										data-status={course.review_status}
 										value={course.review_status}
 										onChange={(event): void => {
-											const status = event.currentTarget.value
-											void run(() =>
-												updateCoursePlanning(course.id, {
-													review_status: status,
-												}),
+											const status =
+												event.currentTarget.value
+											void run((): Promise<void> =>
+												updateCoursePlanning(
+													course.id,
+													{
+														review_status: status,
+													},
+												),
 											)
 										}}
 									>
-										{reviewStatuses.map((status) => (
-											<option key={status}>{status}</option>
-										))}
+										{reviewStatuses.map(
+											(status): ReactElement => (
+												<option key={status}>
+													{status}
+												</option>
+											),
+										)}
 									</select>
 								</TableCell>
 							)}
@@ -502,11 +545,18 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 										type="button"
 										variant="outline"
 										size="icon"
-										aria-label={"Add student to " + course.name}
+										aria-label={`Add student to ${course.name}`}
 										tooltip="Add student"
-										onClick={() => setPlacingID(course.id)}
+										onClick={(): void =>
+											setPlacingID(course.id)
+										}
 									>
-										<span aria-hidden="true" className="text-lg">+</span>
+										<span
+											aria-hidden="true"
+											className="text-lg"
+										>
+											+
+										</span>
 									</Button>
 									<Button
 										type="button"
@@ -516,10 +566,19 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 										aria-label={`View enrollments of ${course.id}`}
 										tooltip={`View enrollments of ${course.id}`}
 										onClick={(): void => {
-											const coursesURL = filter ? "#/courses?q=" + encodeURIComponent(filter) : "#/courses"
-											history.replaceState(history.state, "", coursesURL)
-											const params = new URLSearchParams({ q: "course:" + course.id, courseSearch: filter })
-											window.location.hash = "#/enrollments?" + params.toString()
+											const coursesURL = filter
+												? `#/courses?q=${encodeURIComponent(filter)}`
+												: "#/courses"
+											history.replaceState(
+												history.state,
+												"",
+												coursesURL,
+											)
+											const params = new URLSearchParams({
+												q: `course:${course.id}`,
+												courseSearch: filter,
+											})
+											window.location.hash = `#/enrollments?${params.toString()}`
 										}}
 									>
 										<ListIcon />
@@ -562,7 +621,11 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					{shown.length === 0 && (
 						<TableRow>
 							<TableCell
-								colSpan={3 + optionalColumns.length - hiddenColumns.length}
+								colSpan={
+									3 +
+									optionalColumns.length -
+									hiddenColumns.length
+								}
 								className="py-8 text-center text-muted-foreground"
 							>
 								{data.courses.length === 0
@@ -575,7 +638,11 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 			</Table>
 
 			{placing && (
-				<AddCourseStudent key={placing.id} course={placing} onClose={() => setPlacingID(null)} />
+				<AddCourseStudent
+					key={placing.id}
+					course={placing}
+					onClose={(): void => setPlacingID(null)}
+				/>
 			)}
 
 			{creating && (

@@ -265,13 +265,7 @@ func (app *Server) apiCoursePlanning(w http.ResponseWriter, r *http.Request, _ *
 		params.KeepForNextBlock = pgtype.Bool{Bool: *in.Keep, Valid: true}
 	}
 	if in.Status != nil {
-		switch *in.Status {
-		case "Not reviewed", "Pending", "Approved", "Declined":
-			params.ReviewStatus = pgtype.Text{String: *in.Status, Valid: true}
-		default:
-			app.apiBadRequest(r, w, "unknown review status", nil)
-			return
-		}
+		params.ReviewStatus = pgtype.Text{String: *in.Status, Valid: true}
 	}
 	ctx, cancel := writeCtx(r.Context())
 	defer cancel()
@@ -284,6 +278,6 @@ func (app *Server) apiCoursePlanning(w http.ResponseWriter, r *http.Request, _ *
 		app.apiMissing(r, w, "course", slog.String("course_id", params.ID))
 		return
 	}
-	app.wsHub.Broadcast(WSMessage("invalidate_courses"))
+	app.wsHub.BroadcastToStudentsAndAdmins(nil, WSMessage("invalidate_courses"))
 	w.WriteHeader(http.StatusNoContent)
 }

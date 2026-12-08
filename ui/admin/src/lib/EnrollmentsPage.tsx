@@ -75,7 +75,9 @@ type Column = keyof typeof columns
 
 export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
-	const courseSearch = new URLSearchParams(window.location.hash.split("?")[1]).get("courseSearch")
+	const courseSearch = new URLSearchParams(
+		window.location.hash.split("?")[1],
+	).get("courseSearch")
 
 	useEffect((): void => {
 		data.want("enrollments", "courses", "students")
@@ -417,7 +419,16 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 					Enrollments
 				</h2>
 				{courseSearch !== null && (
-					<a className="text-sm underline" href={courseSearch ? "#/courses?q=" + encodeURIComponent(courseSearch) : "#/courses"}>Back to Courses</a>
+					<a
+						className="text-sm underline"
+						href={
+							courseSearch
+								? `#/courses?q=${encodeURIComponent(courseSearch)}`
+								: "#/courses"
+						}
+					>
+						Back to Courses
+					</a>
 				)}
 			</div>
 
