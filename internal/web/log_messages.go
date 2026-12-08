@@ -35,6 +35,7 @@ const (
 	logMsgAdminCoursesCreate             = "admin.courses.create"
 	logMsgAdminCoursesUpdate             = "admin.courses.update"
 	logMsgAdminCoursesDelete             = "admin.courses.delete"
+	logMsgAdminCoursesPlanning           = "admin.courses.planning"
 	logMsgAdminCoursesImport             = "admin.courses.import"
 	logMsgAdminGradesCreate              = "admin.grades.create"
 	logMsgAdminGradesOrder               = "admin.grades.order"

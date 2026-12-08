@@ -5,9 +5,32 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
-## Staff course planning (version 2 to 3)
+## Staff course planning
 
-Apply `psql -X -d DATABASE -f internal/db/migrations/002_to_003.sql` before starting the new build. Existing courses start with Keep cleared and Status set to Not reviewed. Course spreadsheet imports preserve both planning fields.
+Fingerprint `4f0316b0…b689`. **Schema version 2 → 3.**
+
+New columns `courses.keep_for_next_block` and `courses.review_status`,
+the second of the new enum `review_status`: staff planning for the next
+block, shown on the administrator's course list and never to students.
+Existing courses start with Keep cleared and Status set to Not
+reviewed. Course spreadsheet imports preserve both fields.
+
+The version moves because this binary reads the columns and an older
+schema does not have them. Each binary refuses the other's version, so
+stop cca, apply this, and start the new binary. Columns cannot be cut
+out of a `CREATE TABLE`, so the statements are written out here:
+
+```sh
+psql -v ON_ERROR_STOP=1 -1 cca <<'SQL'
+CREATE TYPE review_status AS ENUM
+	('Not reviewed', 'Pending', 'Approved', 'Declined');
+ALTER TABLE courses ADD COLUMN
+	keep_for_next_block BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE courses ADD COLUMN
+	review_status review_status NOT NULL DEFAULT 'Not reviewed';
+UPDATE schema_version SET version = 3 WHERE singleton;
+SQL
+```
 
 ## Window openness read from the clock
 

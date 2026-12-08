@@ -40,7 +40,15 @@ CREATE TABLE courses (
 	-- '' means none.
 	cost trimmed_text_opt NOT NULL,
 	category_id entity_id NOT NULL REFERENCES categories(id)
-		ON UPDATE CASCADE ON DELETE RESTRICT
+		ON UPDATE CASCADE ON DELETE RESTRICT,
+	-- Set when staff mean to run the course again next block.
+	-- Staff planning only: students never see it, no rule reads it,
+	-- and course imports leave it alone.
+	keep_for_next_block BOOLEAN NOT NULL DEFAULT FALSE,
+	-- Where staff stand on the course for next block.
+	-- Staff planning only, as keep_for_next_block:
+	-- students never see it either.
+	review_status review_status NOT NULL DEFAULT 'Not reviewed'
 );
 
 CREATE INDEX courses_category_id_idx ON courses (category_id);

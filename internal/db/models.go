@@ -54,25 +54,69 @@ func (ns NullLegalSex) Value() (driver.Value, error) {
 	return string(ns.LegalSex), nil
 }
 
+type ReviewStatus string
+
+const (
+	ReviewStatusNotreviewed ReviewStatus = "Not reviewed"
+	ReviewStatusPending     ReviewStatus = "Pending"
+	ReviewStatusApproved    ReviewStatus = "Approved"
+	ReviewStatusDeclined    ReviewStatus = "Declined"
+)
+
+func (e *ReviewStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReviewStatus(s)
+	case string:
+		*e = ReviewStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReviewStatus: %T", src)
+	}
+	return nil
+}
+
+type NullReviewStatus struct {
+	ReviewStatus ReviewStatus `json:"review_status"`
+	Valid        bool         `json:"valid"` // Valid is true if ReviewStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReviewStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReviewStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReviewStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReviewStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReviewStatus), nil
+}
+
 type Category struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
 type Course struct {
-	ID               string      `json:"id"`
-	Name             string      `json:"name"`
-	Description      string      `json:"description"`
-	MaxStudents      pgtype.Int8 `json:"max_students"`
-	InviteOnly       bool        `json:"invite_only"`
-	Teacher          string      `json:"teacher"`
-	TeacherEmail     string      `json:"teacher_email"`
-	Location         string      `json:"location"`
-	Term             string      `json:"term"`
-	Cost             string      `json:"cost"`
-	CategoryID       string      `json:"category_id"`
-	KeepForNextBlock bool        `json:"keep_for_next_block"`
-	ReviewStatus     string      `json:"review_status"`
+	ID               string       `json:"id"`
+	Name             string       `json:"name"`
+	Description      string       `json:"description"`
+	MaxStudents      pgtype.Int8  `json:"max_students"`
+	InviteOnly       bool         `json:"invite_only"`
+	Teacher          string       `json:"teacher"`
+	TeacherEmail     string       `json:"teacher_email"`
+	Location         string       `json:"location"`
+	Term             string       `json:"term"`
+	Cost             string       `json:"cost"`
+	CategoryID       string       `json:"category_id"`
+	KeepForNextBlock bool         `json:"keep_for_next_block"`
+	ReviewStatus     ReviewStatus `json:"review_status"`
 }
 
 type CourseAllowedGrade struct {
