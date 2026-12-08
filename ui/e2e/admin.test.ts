@@ -1602,4 +1602,100 @@ CH,s9999,true,true
 			)
 		}
 	})
+
+	// A school has hundreds of students, and a browser-drawn suggestion
+	// list for all of them runs the height of the screen.
+	it("offers students in a bounded list driven from the keyboard", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const values = Array.from(
+			{ length: 40 },
+			(_, i): string =>
+				`('s${String(9100 + i)}', 'Pupil${String(i)} Quillon', 'Y9', 'F')`,
+		)
+		stack.exec(
+			`INSERT INTO students (id, name, grade_id, legal_sex) VALUES ${values.join(", ")}`,
+		)
+
+		try {
+			const page = await adminPage("#/enrollments")
+			const students = page.getByLabel("Students", { exact: true })
+			await students.waitFor()
+			await page
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await students.fill("Quillon")
+
+			const listbox = page.getByRole("listbox")
+			await listbox.waitFor({ timeout: 5000 })
+			const box = await listbox.boundingBox()
+			const viewport = page.viewportSize()
+			assert.ok(box !== null && viewport !== null)
+			assert.ok(
+				box.height <= 300,
+				`the list is ${String(box.height)}px tall`,
+			)
+			assert.ok(
+				box.y >= 0 &&
+					box.x >= 0 &&
+					box.y + box.height <= viewport.height &&
+					box.x + box.width <= viewport.width,
+				"the list runs off the screen",
+			)
+			assert.ok(
+				await listbox.evaluate(
+					(el): boolean => el.scrollHeight > el.clientHeight,
+				),
+				"forty matches should scroll",
+			)
+
+			await students.press("ArrowDown")
+			const active = listbox.getByRole("option", { selected: true })
+			const name = (await active.innerText()).split("\n")[0] ?? ""
+			assert.match(name, /Quillon/)
+			await students.press("Enter")
+			await page
+				.getByRole("list", { name: "Selected students" })
+				.getByText(name)
+				.waitFor()
+			assert.equal(await students.inputValue(), "")
+
+			await page.goto("/admin/#/courses")
+			await page
+				.locator("tr", { hasText: "Chess" })
+				.getByRole("button", { name: "Add student to Chess" })
+				.click()
+			const dialog = page.getByRole("dialog", {
+				name: "Add student to Chess",
+			})
+			const inDialog = dialog.getByLabel("Students", { exact: true })
+			await inDialog.waitFor()
+			await dialog
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await inDialog.fill("Quillon")
+			const list = page.getByRole("listbox")
+			await list.waitFor({ timeout: 5000 })
+			assert.ok(
+				await list.evaluate((el): boolean => {
+					const r = el.getBoundingClientRect()
+					const top = document.elementFromPoint(
+						r.x + r.width / 2,
+						r.y + r.height / 2,
+					)
+					return top !== null && el.contains(top)
+				}),
+				"the list is hidden under the dialog",
+			)
+			await inDialog.press("Escape")
+			await list.waitFor({ state: "hidden" })
+			assert.equal(
+				await dialog.isVisible(),
+				true,
+				"Escape on the open list closed the dialog",
+			)
+		} finally {
+			stack.exec("DELETE FROM students WHERE id LIKE 's91__'")
+		}
+	})
 })
