@@ -1569,14 +1569,22 @@ CH,s9999,true,true
 			const dialog = page.getByRole("dialog", {
 				name: "Add student to Chess",
 			})
+			const students = dialog.getByLabel("Students", { exact: true })
+			await students.waitFor()
 			await dialog
-				.getByLabel("First name, surname or student number")
-				.fill("Alice")
-			await dialog.getByRole("radio", { name: /Alice Example/ }).check()
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await students.fill("Alice Example")
+			await students.press("Enter")
 			await dialog
-				.getByRole("button", { name: "Add", exact: true })
+				.getByRole("list", { name: "Selected students" })
+				.getByText("Alice Example")
+				.waitFor()
+			await dialog
+				.getByRole("button", { name: "Place 1 student" })
 				.click()
-			await page.getByText("Alice Example added to Chess.").waitFor()
+			await page.getByText("Placed 1 student in Chess.").waitFor()
+			await dialog.waitFor({ state: "detached" })
 
 			await page.goto("/admin/#/enrollments?q=course:CH")
 			const enrollment = page.locator("tr", { hasText: subjects.alice })

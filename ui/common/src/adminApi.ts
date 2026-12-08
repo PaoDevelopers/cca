@@ -221,13 +221,14 @@ export const reviewStatuses = [
 	"Approved",
 	"Declined",
 ] as const
+export type ReviewStatus = (typeof reviewStatuses)[number]
 export interface AdminCourse extends Course {
 	keep_for_next_block: boolean
-	review_status: (typeof reviewStatuses)[number]
+	review_status: ReviewStatus
 }
 export function updateCoursePlanning(
 	id: EntityID,
-	change: { keep_for_next_block?: boolean; review_status?: string },
+	change: { keep_for_next_block?: boolean; review_status?: ReviewStatus },
 ): Promise<void> {
 	return sendJSON(
 		`/admin/api/courses/${encodeURIComponent(id)}/planning`,

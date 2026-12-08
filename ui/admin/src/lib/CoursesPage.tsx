@@ -5,12 +5,13 @@ import {
 	deleteCourse,
 	updateCourse,
 	type CourseInput,
+	type ReviewStatus,
 } from "@common/adminApi"
 import { capacityLabel } from "@common/capacity"
 import { filterByCel, useCelParser, type FilterMode } from "@common/cel"
 import { Button } from "@common/components/ui/button"
 import { Dialog, DialogHeader, DialogTitle } from "@common/components/ui/dialog"
-import { Checkbox } from "@common/components/ui/input"
+import { Checkbox, Label, NativeSelect } from "@common/components/ui/input"
 import {
 	Table,
 	TableBody,
@@ -36,7 +37,7 @@ import { courseCelContext } from "./courses"
 import { useAdminData } from "./data"
 import { DataTools } from "./DataTools"
 import { FilterBar } from "./FilterBar"
-import { ListIcon, PencilIcon } from "./icons"
+import { ListIcon, PencilIcon, PlusIcon } from "./icons"
 import { SortableHead, sortRows, type Sort } from "./sorting"
 
 interface Props {
@@ -105,14 +106,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 		if (placingID === null) {
 			data.want("courses", "categories", "periods", "grades")
 		} else {
-			data.want(
-				"courses",
-				"categories",
-				"periods",
-				"grades",
-				"students",
-				"enrollments",
-			)
+			data.want("courses", "categories", "periods", "grades", "students")
 		}
 	}, [data, placingID])
 
@@ -217,7 +211,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				focus when the control that started a write no longer
 				exists.
 			*/}
-			<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-l-4 border-teal-600 bg-teal-50 px-4 py-3 text-teal-950 dark:bg-teal-950 dark:text-teal-50">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<h2
 					id="courses-heading"
 					tabIndex={-1}
@@ -316,23 +310,34 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				)}
 			</div>
 
-			<details className="rounded-lg border border-border">
-				<summary className="cursor-pointer px-4 py-2 text-sm font-medium">
+			<details className="group rounded-lg border">
+				<summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium select-none hover:bg-accent/50 [&::-webkit-details-marker]:hidden">
+					<svg
+						aria-hidden="true"
+						viewBox="0 0 16 16"
+						className="size-4 text-muted-foreground transition-transform group-open:rotate-90"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.5"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					>
+						<path d="m6 4 4 4-4 4" />
+					</svg>
 					Choose columns
 				</summary>
-				<fieldset className="flex flex-wrap gap-x-5 gap-y-2 px-4 pb-3">
+				<fieldset className="flex flex-wrap gap-x-5 gap-y-2 border-t px-4 py-4">
 					<legend className="sr-only">Visible course columns</legend>
 					{optionalColumns.map((label): ReactElement => (
-						<label
-							key={label}
-							className="flex items-center gap-2 text-sm"
-						>
+						<Label key={label} className="font-normal">
 							<Checkbox
 								checked={!hiddenColumns.includes(label)}
-								onChange={(): void => toggleColumn(label)}
+								onChange={(): void => {
+									toggleColumn(label)
+								}}
 							/>
 							{label}
-						</label>
+						</Label>
 					))}
 				</fieldset>
 			</details>
@@ -482,14 +487,13 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 							)}
 							{!hiddenColumns.includes("Status") && (
 								<TableCell>
-									<select
+									<NativeSelect
 										aria-label={`Status for ${course.name}`}
-										className="course-review-status"
-										data-status={course.review_status}
+										className="h-8"
 										value={course.review_status}
 										onChange={(event): void => {
-											const status =
-												event.currentTarget.value
+											const status = event.currentTarget
+												.value as ReviewStatus
 											void run((): Promise<void> =>
 												updateCoursePlanning(
 													course.id,
@@ -507,7 +511,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 												</option>
 											),
 										)}
-									</select>
+									</NativeSelect>
 								</TableCell>
 							)}
 							<TableCell>{course.name}</TableCell>
@@ -551,12 +555,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 											setPlacingID(course.id)
 										}
 									>
-										<span
-											aria-hidden="true"
-											className="text-lg"
-										>
-											+
-										</span>
+										<PlusIcon />
 									</Button>
 									<Button
 										type="button"
@@ -566,19 +565,9 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 										aria-label={`View enrollments of ${course.id}`}
 										tooltip={`View enrollments of ${course.id}`}
 										onClick={(): void => {
-											const coursesURL = filter
-												? `#/courses?q=${encodeURIComponent(filter)}`
-												: "#/courses"
-											history.replaceState(
-												history.state,
-												"",
-												coursesURL,
-											)
-											const params = new URLSearchParams({
-												q: `course:${course.id}`,
-												courseSearch: filter,
-											})
-											window.location.hash = `#/enrollments?${params.toString()}`
+											window.location.hash = `#/enrollments?q=${encodeURIComponent(
+												`course:${course.id}`,
+											)}`
 										}}
 									>
 										<ListIcon />

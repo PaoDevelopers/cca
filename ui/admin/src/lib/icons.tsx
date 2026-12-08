@@ -74,6 +74,24 @@ export function ListIcon(): ReactElement {
 	)
 }
 
+// A plus, for adding to what a row holds.
+export function PlusIcon(): ReactElement {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 16 16"
+			className="size-[1.125rem]"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="1.5"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			<path d="M8 3v10M3 8h10" />
+		</svg>
+	)
+}
+
 // An arrow into a door, for signing in as someone.
 export function SignInIcon(): ReactElement {
 	return (

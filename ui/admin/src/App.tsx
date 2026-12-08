@@ -94,16 +94,7 @@ function Shell(): ReactElement {
 	// so a reload does not bring back the filter that was just removed.
 	const setFilter = (next: string): void => {
 		if (next === "" && window.location.hash.includes("?")) {
-			const params = new URLSearchParams(
-				window.location.hash.split("?")[1],
-			)
-			params.delete("q")
-			const rest = params.toString()
-			history.replaceState(
-				history.state,
-				"",
-				rest ? `${route}?${rest}` : route,
-			)
+			history.replaceState(null, "", route)
 		}
 		setLocation({ route, query: next })
 	}
