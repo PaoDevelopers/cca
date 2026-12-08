@@ -4,12 +4,12 @@
 // ones named first win when the course fills.
 import { placeEnrollments, type AdminStudent } from "@common/adminApi"
 import { Button } from "@common/components/ui/button"
+import { Combobox, type ComboboxOption } from "@common/components/ui/combobox"
 import { closeDialog } from "@common/components/ui/dialog"
-import { Checkbox, Input, Label } from "@common/components/ui/input"
+import { Checkbox, Label } from "@common/components/ui/input"
 import { toast } from "@common/components/ui/toast"
 import type { Course } from "@common/types"
 import { useId, useMemo, useRef, useState, type ReactElement } from "react"
-import { courseLabel } from "./enrollments"
 
 interface Props {
 	students: AdminStudent[]
@@ -63,6 +63,25 @@ export function EnrollmentForm({
 	const courseByID = useMemo(
 		(): Map<string, Course> =>
 			new Map(courses.map((c): [string, Course] => [c.id, c])),
+		[courses],
+	)
+	const studentOptions = useMemo(
+		(): ComboboxOption[] =>
+			students.map((s): ComboboxOption => ({
+				value: s.id,
+				label: s.name,
+				hint: `${s.id} · ${s.grade_id}`,
+				disabled: selectedIDs.includes(s.id),
+			})),
+		[students, selectedIDs],
+	)
+	const courseOptions = useMemo(
+		(): ComboboxOption[] =>
+			courses.map((c): ComboboxOption => ({
+				value: c.id,
+				label: c.name,
+				hint: `${c.id} · ${c.teacher}`,
+			})),
 		[courses],
 	)
 	const courseID = fixedCourse?.id ?? courseText.trim()
@@ -153,53 +172,22 @@ export function EnrollmentForm({
 			<div className="flex flex-wrap items-start gap-3">
 				<div className="flex min-w-64 flex-1 flex-col gap-2">
 					<Label htmlFor={`${uid}-students`}>Students</Label>
-					<Input
+					<Combobox
 						ref={studentInput}
 						id={`${uid}-students`}
-						type="text"
-						list={`${uid}-student-options`}
-						autoComplete="off"
+						options={studentOptions}
 						value={studentText}
 						placeholder="First name, surname or student numbers"
 						aria-describedby={`${uid}-hint`}
-						onChange={(event): void => {
-							const value = event.currentTarget.value
-							const native = event.nativeEvent
-							// A picked option arrives whole; typing arrives a
-							// key at a time and can pass through another
-							// student's number on the way.
-							const picked =
-								!(native instanceof InputEvent) ||
-								native.inputType === "insertReplacementText"
-							const student = picked
-								? studentByID.get(value.toLowerCase())
-								: undefined
-							if (student) {
-								queue([student.id])
-							} else {
-								setStudentText(value)
-								setNotice("")
-							}
+						onValueChange={(value): void => {
+							setStudentText(value)
+							setNotice("")
 						}}
-						onKeyDown={(event): void => {
-							if (
-								event.key === "Enter" &&
-								!event.nativeEvent.isComposing
-							) {
-								event.preventDefault()
-								addTyped()
-							}
+						onPick={(option): void => {
+							queue([option.value])
 						}}
+						onEnter={addTyped}
 					/>
-					<datalist id={`${uid}-student-options`}>
-						{students.map((s): ReactElement => (
-							<option
-								key={s.id}
-								value={s.id}
-								label={`${s.name} · ${s.grade_id}`}
-							/>
-						))}
-					</datalist>
 					<p
 						id={`${uid}-hint`}
 						className="text-sm text-muted-foreground"
@@ -211,23 +199,16 @@ export function EnrollmentForm({
 				{fixedCourse === undefined && (
 					<div className="flex flex-col gap-2">
 						<Label htmlFor={`${uid}-course`}>Course</Label>
-						<Input
+						<Combobox
 							id={`${uid}-course`}
-							type="text"
-							list={`${uid}-courses`}
+							options={courseOptions}
 							value={courseText}
 							required
-							onChange={(event): void => {
-								setCourseText(event.currentTarget.value)
+							onValueChange={setCourseText}
+							onPick={(option): void => {
+								setCourseText(option.value)
 							}}
 						/>
-						<datalist id={`${uid}-courses`}>
-							{courses.map((c) => (
-								<option key={c.id} value={c.id}>
-									{courseLabel(courseByID, c.id, c.name)}
-								</option>
-							))}
-						</datalist>
 					</div>
 				)}
 			</div>
