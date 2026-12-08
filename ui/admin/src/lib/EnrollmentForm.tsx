@@ -299,14 +299,34 @@ export function EnrollmentForm({
 					/>
 					Counts toward their budget
 				</Label>
-				<Button
-					size="default"
-					disabled={
-						busy || !studentsReady || selectedIDs.length === 0
+				<div
+					className={
+						fixedCourse === undefined
+							? "flex gap-2"
+							: "flex w-full justify-end gap-2"
 					}
 				>
-					{placeLabel(selectedIDs.length)}
-				</Button>
+					{fixedCourse !== undefined && (
+						<Button
+							type="button"
+							variant="outline"
+							size="default"
+							onClick={(event): void => {
+								closeDialog(event.currentTarget, "cancel")
+							}}
+						>
+							Cancel
+						</Button>
+					)}
+					<Button
+						size="default"
+						disabled={
+							busy || !studentsReady || selectedIDs.length === 0
+						}
+					>
+						{placeLabel(selectedIDs.length)}
+					</Button>
+				</div>
 			</div>
 		</form>
 	)
