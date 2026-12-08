@@ -5,6 +5,10 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
+## Staff course planning (version 2 to 3)
+
+Apply `psql -X -d DATABASE -f internal/db/migrations/002_to_003.sql` before starting the new build. Existing courses start with Keep cleared and Status set to Not reviewed. Course spreadsheet imports preserve both planning fields.
+
 ## Window openness read from the clock
 
 Fingerprint `e4317bca…ad5d`. Schema version unchanged (2).

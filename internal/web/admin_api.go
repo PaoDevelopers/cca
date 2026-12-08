@@ -86,6 +86,7 @@ func (app *Server) registerAdminAPI(mux *http.ServeMux, routes *apiRoutes) {
 	handle("GET /admin/api/courses", "apiCoursesList", app.apiCoursesList)
 	handle("POST /admin/api/courses", "apiCoursesCreate", app.apiCoursesCreate)
 	handle("PUT /admin/api/courses/{id}", "apiCoursesUpdate", app.apiCoursesUpdate)
+	handle("PUT /admin/api/courses/{id}/planning", "apiCoursePlanning", app.apiCoursePlanning)
 	handle("PUT /admin/api/courses/{id}/id", "apiCoursesRename", app.apiCoursesRename)
 	handle("DELETE /admin/api/courses/{id}", "apiCoursesDelete", app.apiCoursesDelete)
 

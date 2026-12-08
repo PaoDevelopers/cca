@@ -4,3 +4,23 @@
 /* Scoped to this panel, as in the student panel's stylesheet. */
 @source ".";
 @source "../../common/src/components";
+
+.course-review-status {
+	border: 1px solid currentColor;
+	border-radius: 999px;
+	padding: 0.15rem 0.55rem;
+	background: #f1f5f9;
+	color: #334155;
+}
+.course-review-status[data-status="Approved"] {
+	background: #dcfce7;
+	color: #14532d;
+}
+.course-review-status[data-status="Pending"] {
+	background: #fef3c7;
+	color: #78350f;
+}
+.course-review-status[data-status="Declined"] {
+	background: #ffe4e6;
+	color: #881337;
+}

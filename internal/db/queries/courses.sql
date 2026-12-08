@@ -30,3 +30,14 @@ WHERE v.id = ANY (sqlc.arg(course_ids)::TEXT[]);
 
 -- name: UpsertCourses :exec
 SELECT upsert_courses($1, $2);
+
+-- name: GetAdminCourses :many
+SELECT sqlc.embed(v), c.keep_for_next_block, c.review_status
+FROM v_courses v JOIN courses c ON c.id = v.id
+ORDER BY v.id;
+
+-- name: UpdateCoursePlanning :execrows
+UPDATE courses
+SET keep_for_next_block = COALESCE(sqlc.narg(keep_for_next_block)::boolean, keep_for_next_block),
+    review_status = COALESCE(sqlc.narg(review_status)::text, review_status)
+WHERE id = sqlc.arg(id);

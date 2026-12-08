@@ -1,4 +1,6 @@
 import {
+	reviewStatuses,
+	updateCoursePlanning,
 	createCourse,
 	deleteCourse,
 	updateCourse,
@@ -27,6 +29,7 @@ import {
 	useState,
 	type ReactElement,
 } from "react"
+import { AddCourseStudent } from "./AddCourseStudent"
 import { ConfirmDelete } from "./ConfirmDelete"
 import { CourseEditor } from "./CourseEditor"
 import { courseCelContext } from "./courses"
@@ -54,13 +57,44 @@ const sortKeys = {
 } as const
 type SortKey = keyof typeof sortKeys
 
-const columnCount = 9
+const optionalColumns = [
+	"ID", "Keep", "Status", "Category", "Periods", "Term", "Students", "Invite only",
+] as const
+type OptionalColumn = (typeof optionalColumns)[number]
+const storageKey = "cca-admin.courses.hidden-columns"
+
+function loadHiddenColumns(): OptionalColumn[] {
+	try {
+		const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]")
+		return optionalColumns.filter((label) => Array.isArray(saved) && saved.includes(label))
+	} catch {
+		return []
+	}
+}
 
 export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
+	const [placingID, setPlacingID] = useState<string | null>(null)
+	const placing = data.courses.find((course) => course.id === placingID)
+	const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
+	function toggleColumn(label: OptionalColumn): void {
+		const next = hiddenColumns.includes(label)
+			? hiddenColumns.filter((column) => column !== label)
+			: [...hiddenColumns, label]
+		setHiddenColumns(next)
+		try {
+			localStorage.setItem(storageKey, JSON.stringify(next))
+		} catch {
+			// The current view still works when browser storage is unavailable.
+		}
+	}
 	useEffect((): void => {
-		data.want("courses", "categories", "periods", "grades")
-	}, [data])
+		if (placingID === null) {
+			data.want("courses", "categories", "periods", "grades")
+		} else {
+			data.want("courses", "categories", "periods", "grades", "students", "enrollments")
+		}
+	}, [data, placingID])
 
 	const [mode, setMode] = useState<FilterMode>("simple")
 	useCelParser(mode)
@@ -163,7 +197,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				focus when the control that started a write no longer
 				exists.
 			*/}
-			<div className="flex flex-wrap items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-l-4 border-teal-600 bg-teal-50 px-4 py-3 text-teal-950 dark:bg-teal-950 dark:text-teal-50">
 				<h2
 					id="courses-heading"
 					tabIndex={-1}
@@ -262,6 +296,19 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				)}
 			</div>
 
+			<details className="rounded-lg border border-border">
+				<summary className="cursor-pointer px-4 py-2 text-sm font-medium">Choose columns</summary>
+				<fieldset className="flex flex-wrap gap-x-5 gap-y-2 px-4 pb-3">
+					<legend className="sr-only">Visible course columns</legend>
+					{optionalColumns.map((label) => (
+						<label key={label} className="flex items-center gap-2 text-sm">
+							<Checkbox checked={!hiddenColumns.includes(label)} onChange={() => toggleColumn(label)} />
+							{label}
+						</label>
+					))}
+				</fieldset>
+			</details>
+
 			<Table>
 				<TableHeader>
 					<TableRow>
@@ -291,38 +338,56 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								}}
 							/>
 						</TableHead>
-						<SortableHead
-							column="id"
-							label="ID"
-							sort={sort}
-							onSort={setSort}
-						/>
+						{!hiddenColumns.includes("ID") && (
+							<SortableHead
+								column="id"
+								label="ID"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Keep") && (
+							<TableHead scope="col">Keep</TableHead>
+						)}
+						{!hiddenColumns.includes("Status") && (
+							<TableHead scope="col">Status</TableHead>
+						)}
 						<SortableHead
 							column="name"
 							label="Name"
 							sort={sort}
 							onSort={setSort}
 						/>
-						<SortableHead
-							column="category"
-							label="Category"
-							sort={sort}
-							onSort={setSort}
-						/>
-						<TableHead scope="col">Periods</TableHead>
-						<SortableHead
-							column="term"
-							label="Term"
-							sort={sort}
-							onSort={setSort}
-						/>
-						<SortableHead
-							column="students"
-							label="Students"
-							sort={sort}
-							onSort={setSort}
-						/>
-						<TableHead scope="col">Invite only</TableHead>
+						{!hiddenColumns.includes("Category") && (
+							<SortableHead
+								column="category"
+								label="Category"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Periods") && (
+							<TableHead scope="col">Periods</TableHead>
+						)}
+						{!hiddenColumns.includes("Term") && (
+							<SortableHead
+								column="term"
+								label="Term"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Students") && (
+							<SortableHead
+								column="students"
+								label="Students"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Invite only") && (
+							<TableHead scope="col">Invite only</TableHead>
+						)}
 						<TableHead scope="col" className="text-right">
 							Actions
 						</TableHead>
@@ -359,30 +424,90 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 									}}
 								/>
 							</TableCell>
-							<TableCell>
-								<code className="font-medium">{course.id}</code>
-							</TableCell>
+							{!hiddenColumns.includes("ID") && (
+								<TableCell>
+									<code className="font-medium">{course.id}</code>
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Keep") && (
+								<TableCell>
+									<Checkbox
+										aria-label={`Keep ${course.name} for the next block`}
+										checked={course.keep_for_next_block}
+										onChange={(event): void => {
+											const keep = event.currentTarget.checked
+											void run(() =>
+												updateCoursePlanning(course.id, {
+													keep_for_next_block: keep,
+												}),
+											)
+										}}
+									/>
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Status") && (
+								<TableCell>
+									<select
+										aria-label={`Status for ${course.name}`}
+										className="course-review-status"
+									data-status={course.review_status}
+										value={course.review_status}
+										onChange={(event): void => {
+											const status = event.currentTarget.value
+											void run(() =>
+												updateCoursePlanning(course.id, {
+													review_status: status,
+												}),
+											)
+										}}
+									>
+										{reviewStatuses.map((status) => (
+											<option key={status}>{status}</option>
+										))}
+									</select>
+								</TableCell>
+							)}
 							<TableCell>{course.name}</TableCell>
-							<TableCell>{course.category_id}</TableCell>
-							<TableCell
-								aria-label={
-									course.period_ids.length === 0
-										? "Empty"
-										: undefined
-								}
-							>
-								{course.period_ids.join(", ")}
-							</TableCell>
-							<TableCell>{course.term}</TableCell>
-							<TableCell className="tabular-nums">
-								{course.current_students}/
-								{capacityLabel(course.max_students)}
-							</TableCell>
-							<TableCell>
-								{course.invite_only ? "Yes" : "No"}
-							</TableCell>
+							{!hiddenColumns.includes("Category") && (
+								<TableCell>{course.category_id}</TableCell>
+							)}
+							{!hiddenColumns.includes("Periods") && (
+								<TableCell
+									aria-label={
+										course.period_ids.length === 0
+											? "Empty"
+											: undefined
+									}
+								>
+									{course.period_ids.join(", ")}
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Term") && (
+								<TableCell>{course.term}</TableCell>
+							)}
+							{!hiddenColumns.includes("Students") && (
+								<TableCell className="tabular-nums">
+									{course.current_students}/
+									{capacityLabel(course.max_students)}
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Invite only") && (
+								<TableCell>
+									{course.invite_only ? "Yes" : "No"}
+								</TableCell>
+							)}
 							<TableCell>
 								<div className="flex justify-end gap-1">
+									<Button
+										type="button"
+										variant="outline"
+										size="icon"
+										aria-label={"Add student to " + course.name}
+										tooltip="Add student"
+										onClick={() => setPlacingID(course.id)}
+									>
+										<span aria-hidden="true" className="text-lg">+</span>
+									</Button>
 									<Button
 										type="button"
 										variant="outline"
@@ -391,9 +516,10 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 										aria-label={`View enrollments of ${course.id}`}
 										tooltip={`View enrollments of ${course.id}`}
 										onClick={(): void => {
-											window.location.hash = `#/enrollments?q=${encodeURIComponent(
-												`course:${course.id}`,
-											)}`
+											const coursesURL = filter ? "#/courses?q=" + encodeURIComponent(filter) : "#/courses"
+											history.replaceState(history.state, "", coursesURL)
+											const params = new URLSearchParams({ q: "course:" + course.id, courseSearch: filter })
+											window.location.hash = "#/enrollments?" + params.toString()
 										}}
 									>
 										<ListIcon />
@@ -436,7 +562,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					{shown.length === 0 && (
 						<TableRow>
 							<TableCell
-								colSpan={columnCount}
+								colSpan={3 + optionalColumns.length - hiddenColumns.length}
 								className="py-8 text-center text-muted-foreground"
 							>
 								{data.courses.length === 0
@@ -447,6 +573,10 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					)}
 				</TableBody>
 			</Table>
+
+			{placing && (
+				<AddCourseStudent key={placing.id} course={placing} onClose={() => setPlacingID(null)} />
+			)}
 
 			{creating && (
 				<Dialog

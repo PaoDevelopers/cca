@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -65,14 +67,23 @@ func (app *Server) apiCoursesList(w http.ResponseWriter, r *http.Request, _ *Use
 	ctx, cancel := readCtx(r.Context())
 	defer cancel()
 
-	courses, err := app.queries.GetCourses(ctx)
+	courses, err := app.queries.GetAdminCourses(ctx)
 	if err != nil {
 		app.apiDBError(r, w, err)
 
 		return
 	}
 
-	app.writeJSON(r, w, courses)
+	type plannedCourse struct {
+		db.VCourse
+		KeepForNextBlock bool   `json:"keep_for_next_block"`
+		ReviewStatus     string `json:"review_status"`
+	}
+	result := make([]plannedCourse, 0, len(courses))
+	for _, c := range courses {
+		result = append(result, plannedCourse{c.VCourse, c.KeepForNextBlock, c.ReviewStatus})
+	}
+	app.writeJSON(r, w, result)
 }
 
 func (app *Server) apiCoursesCreate(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
@@ -237,5 +248,42 @@ func (app *Server) apiCoursesDelete(w http.ResponseWriter, r *http.Request, aui 
 	app.logInfo(r, logMsgAdminCoursesDelete, slog.String("admin_username", aui.Username), slog.String("course_id", id))
 	app.wsHub.Broadcast(WSMessage("invalidate_courses"))
 	app.wsHub.Broadcast(WSMessage("invalidate_enrollments"))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (app *Server) apiCoursePlanning(w http.ResponseWriter, r *http.Request, _ *UserInfoAdmin) {
+	in, err := decodeBody[struct {
+		Keep   *bool   `json:"keep_for_next_block"`
+		Status *string `json:"review_status"`
+	}](w, r)
+	if err != nil || (in.Keep == nil && in.Status == nil) {
+		app.apiBadRequest(r, w, "expected course planning fields", err)
+		return
+	}
+	params := db.UpdateCoursePlanningParams{ID: r.PathValue("id")}
+	if in.Keep != nil {
+		params.KeepForNextBlock = pgtype.Bool{Bool: *in.Keep, Valid: true}
+	}
+	if in.Status != nil {
+		switch *in.Status {
+		case "Not reviewed", "Pending", "Approved", "Declined":
+			params.ReviewStatus = pgtype.Text{String: *in.Status, Valid: true}
+		default:
+			app.apiBadRequest(r, w, "unknown review status", nil)
+			return
+		}
+	}
+	ctx, cancel := writeCtx(r.Context())
+	defer cancel()
+	count, err := app.queries.UpdateCoursePlanning(ctx, params)
+	if err != nil {
+		app.apiDBError(r, w, err)
+		return
+	}
+	if count == 0 {
+		app.apiMissing(r, w, "course", slog.String("course_id", params.ID))
+		return
+	}
+	app.wsHub.Broadcast(WSMessage("invalidate_courses"))
 	w.WriteHeader(http.StatusNoContent)
 }

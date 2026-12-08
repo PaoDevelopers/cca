@@ -215,3 +215,65 @@ func (q *Queries) UpsertCourses(ctx context.Context, arg UpsertCoursesParams) er
 	_, err := q.db.Exec(ctx, upsertCourses, arg.PCourses, arg.PAccept)
 	return err
 }
+
+type GetAdminCoursesRow struct {
+	VCourse          VCourse `json:"v_course"`
+	KeepForNextBlock bool    `json:"keep_for_next_block"`
+	ReviewStatus     string  `json:"review_status"`
+}
+
+const getAdminCourses = `-- name: GetAdminCourses :many
+SELECT v.id, v.name, v.description, v.category_id, v.teacher, v.teacher_email, v.location, v.term, v.cost, v.max_students, v.invite_only, v.current_students, v.period_ids, v.allowed_legal_sexes, v.allowed_grade_ids, c.keep_for_next_block, c.review_status FROM v_courses v JOIN courses c ON c.id = v.id ORDER BY v.id
+`
+
+func (q *Queries) GetAdminCourses(ctx context.Context) ([]GetAdminCoursesRow, error) {
+	rows, err := q.db.Query(ctx, getAdminCourses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetAdminCoursesRow
+	for rows.Next() {
+		var i GetAdminCoursesRow
+		if err := rows.Scan(
+			&i.VCourse.ID,
+			&i.VCourse.Name,
+			&i.VCourse.Description,
+			&i.VCourse.CategoryID,
+			&i.VCourse.Teacher,
+			&i.VCourse.TeacherEmail,
+			&i.VCourse.Location,
+			&i.VCourse.Term,
+			&i.VCourse.Cost,
+			&i.VCourse.MaxStudents,
+			&i.VCourse.InviteOnly,
+			&i.VCourse.CurrentStudents,
+			&i.VCourse.PeriodIds,
+			&i.VCourse.AllowedLegalSexes,
+			&i.VCourse.AllowedGradeIds,
+			&i.KeepForNextBlock,
+			&i.ReviewStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+type UpdateCoursePlanningParams struct {
+	KeepForNextBlock pgtype.Bool `json:"keep_for_next_block"`
+	ReviewStatus     pgtype.Text `json:"review_status"`
+	ID               string      `json:"id"`
+}
+
+func (q *Queries) UpdateCoursePlanning(ctx context.Context, arg UpdateCoursePlanningParams) (int64, error) {
+	result, err := q.db.Exec(ctx, "UPDATE courses SET keep_for_next_block=COALESCE($1::boolean, keep_for_next_block), review_status=COALESCE($2::text,review_status) WHERE id=$3", arg.KeepForNextBlock, arg.ReviewStatus, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

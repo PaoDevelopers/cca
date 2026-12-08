@@ -215,8 +215,29 @@ export interface CourseInput {
 	accept: string[]
 }
 
-export async function fetchAdminCourses(): Promise<Course[]> {
-	return asArray(await getJSON<Course[] | null>("/admin/api/courses"))
+export const reviewStatuses = [
+	"Not reviewed",
+	"Pending",
+	"Approved",
+	"Declined",
+] as const
+export interface AdminCourse extends Course {
+	keep_for_next_block: boolean
+	review_status: (typeof reviewStatuses)[number]
+}
+export function updateCoursePlanning(
+	id: EntityID,
+	change: { keep_for_next_block?: boolean; review_status?: string },
+): Promise<void> {
+	return sendJSON(
+		`/admin/api/courses/${encodeURIComponent(id)}/planning`,
+		"PUT",
+		change,
+	)
+}
+
+export async function fetchAdminCourses(): Promise<AdminCourse[]> {
+	return asArray(await getJSON<AdminCourse[] | null>("/admin/api/courses"))
 }
 
 // Creating cannot violate anything: a new course has no enrollees to

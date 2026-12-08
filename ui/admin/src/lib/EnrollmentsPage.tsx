@@ -75,6 +75,7 @@ type Column = keyof typeof columns
 
 export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
+	const courseSearch = new URLSearchParams(window.location.hash.split("?")[1]).get("courseSearch")
 
 	useEffect((): void => {
 		data.want("enrollments", "courses", "students")
@@ -340,6 +341,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 				: data.enrollments.filter((s): boolean =>
 						matchesFilter(query, {
 							student: { exact: s.student_id },
+							number: s.student_id,
 							name: s.student_name,
 							grade: { exact: s.grade_id },
 							course: { exact: s.course_id },
@@ -414,6 +416,9 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 				>
 					Enrollments
 				</h2>
+				{courseSearch !== null && (
+					<a className="text-sm underline" href={courseSearch ? "#/courses?q=" + encodeURIComponent(courseSearch) : "#/courses"}>Back to Courses</a>
+				)}
 			</div>
 
 			{data.ready("enrollments", "courses") && (
@@ -534,8 +539,9 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 						</CardHeader>
 						<CardContent>
 							<EnrollmentForm
+								students={data.students}
 								courses={data.courses}
-								courseByID={courseByID}
+								studentsReady={data.ready("students")}
 								busy={data.busy}
 								runAccepting={runAccepting}
 							/>
@@ -543,6 +549,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 					</Card>
 
 					<FilterBar
+						placeholder="First name, surname, student number or course"
 						query={filter}
 						onQuery={setFilter}
 						mode={mode}
@@ -555,7 +562,8 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 						}
 						fields={{
 							student: "student ID (exact)",
-							name: "student name",
+							name: "first name or surname",
+							number: "all or part of a student number",
 							grade: "year group (exact)",
 							course: "course ID (exact)",
 							title: "course title",

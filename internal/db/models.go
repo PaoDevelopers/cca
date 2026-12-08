@@ -60,17 +60,19 @@ type Category struct {
 }
 
 type Course struct {
-	ID           string      `json:"id"`
-	Name         string      `json:"name"`
-	Description  string      `json:"description"`
-	MaxStudents  pgtype.Int8 `json:"max_students"`
-	InviteOnly   bool        `json:"invite_only"`
-	Teacher      string      `json:"teacher"`
-	TeacherEmail string      `json:"teacher_email"`
-	Location     string      `json:"location"`
-	Term         string      `json:"term"`
-	Cost         string      `json:"cost"`
-	CategoryID   string      `json:"category_id"`
+	ID               string      `json:"id"`
+	Name             string      `json:"name"`
+	Description      string      `json:"description"`
+	MaxStudents      pgtype.Int8 `json:"max_students"`
+	InviteOnly       bool        `json:"invite_only"`
+	Teacher          string      `json:"teacher"`
+	TeacherEmail     string      `json:"teacher_email"`
+	Location         string      `json:"location"`
+	Term             string      `json:"term"`
+	Cost             string      `json:"cost"`
+	CategoryID       string      `json:"category_id"`
+	KeepForNextBlock bool        `json:"keep_for_next_block"`
+	ReviewStatus     string      `json:"review_status"`
 }
 
 type CourseAllowedGrade struct {
