@@ -123,6 +123,7 @@ function Combobox({
 						pick(current)
 					} else if (event.key === "Enter" && onEnter) {
 						event.preventDefault()
+						close()
 						onEnter()
 					}
 				}}
