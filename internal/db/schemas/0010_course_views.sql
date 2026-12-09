@@ -2,6 +2,8 @@
 -- alike: no course attribute is secret,
 -- and restrictions shown to students explain their ineligibility
 -- better than a bare rejection would.
+-- Staff planning (keep_for_next_block, review_status) stays off it
+-- because it is staff-only; the admin list reads it from courses.
 -- Strictly viewer-independent:
 -- per-student facts (enrolled? eligible?) belong to
 -- parameterized reads, never here.

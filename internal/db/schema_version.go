@@ -9,7 +9,7 @@ package db
 // It has to agree with the value inserted by schemas/0001_version.sql.
 // Nothing can enforce that across the two languages, so
 // TestSchemaVersionMatchesTheSchema does.
-const ExpectedSchemaVersion = 2
+const ExpectedSchemaVersion = 3
 
 // SchemaFingerprint is the SHA-256 of every file under schemas/, in
 // name order, each preceded by its name.
@@ -30,4 +30,4 @@ const ExpectedSchemaVersion = 2
 // A fingerprint change is not automatically a version bump. Rewriting
 // a comment, or a function whose behaviour is unchanged, moves the
 // fingerprint and not the version. The changelog records which it was.
-const SchemaFingerprint = "e4317bcab10ceffa382b82ffbeabe377c6f6ae245249f93bac915abb8a37ad5d"
+const SchemaFingerprint = "4f0316b0c27e166b22be005d5c09de2cdfaae178f22d1806a83187491f17b689"

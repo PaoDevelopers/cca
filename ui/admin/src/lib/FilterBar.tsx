@@ -7,6 +7,7 @@ import type { ReactElement } from "react"
 import { FilterHelp } from "./FilterHelp"
 
 interface Props {
+	placeholder?: string
 	query: string
 	onQuery: (query: string) => void
 	mode: FilterMode
@@ -33,6 +34,7 @@ export function FilterBar({
 	celExample,
 	error = null,
 	summary,
+	placeholder,
 }: Props): ReactElement {
 	return (
 		<div className="flex flex-col gap-2">
@@ -62,7 +64,7 @@ export function FilterBar({
 						<Input
 							type="search"
 							aria-label="Filter"
-							placeholder="Filter…"
+							placeholder={placeholder ?? "Filter…"}
 							value={query}
 							onChange={(event): void => {
 								onQuery(event.currentTarget.value)

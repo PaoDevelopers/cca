@@ -66,6 +66,71 @@ func (q *Queries) DeleteCourse(ctx context.Context, pCourseID string) error {
 	return err
 }
 
+const getAdminCourses = `-- name: GetAdminCourses :many
+SELECT v.id, v.name, v.description, v.category_id, v.teacher, v.teacher_email, v.location, v.term, v.cost, v.max_students, v.invite_only, v.current_students, v.period_ids, v.allowed_legal_sexes, v.allowed_grade_ids, c.keep_for_next_block, c.review_status
+FROM v_courses v
+JOIN courses c ON c.id = v.id
+ORDER BY v.id
+`
+
+type GetAdminCoursesRow struct {
+	ID                string       `json:"id"`
+	Name              string       `json:"name"`
+	Description       string       `json:"description"`
+	CategoryID        string       `json:"category_id"`
+	Teacher           string       `json:"teacher"`
+	TeacherEmail      string       `json:"teacher_email"`
+	Location          string       `json:"location"`
+	Term              string       `json:"term"`
+	Cost              string       `json:"cost"`
+	MaxStudents       pgtype.Int8  `json:"max_students"`
+	InviteOnly        bool         `json:"invite_only"`
+	CurrentStudents   int64        `json:"current_students"`
+	PeriodIds         []string     `json:"period_ids"`
+	AllowedLegalSexes []LegalSex   `json:"allowed_legal_sexes"`
+	AllowedGradeIds   []string     `json:"allowed_grade_ids"`
+	KeepForNextBlock  bool         `json:"keep_for_next_block"`
+	ReviewStatus      ReviewStatus `json:"review_status"`
+}
+
+func (q *Queries) GetAdminCourses(ctx context.Context) ([]GetAdminCoursesRow, error) {
+	rows, err := q.db.Query(ctx, getAdminCourses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetAdminCoursesRow
+	for rows.Next() {
+		var i GetAdminCoursesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.CategoryID,
+			&i.Teacher,
+			&i.TeacherEmail,
+			&i.Location,
+			&i.Term,
+			&i.Cost,
+			&i.MaxStudents,
+			&i.InviteOnly,
+			&i.CurrentStudents,
+			&i.PeriodIds,
+			&i.AllowedLegalSexes,
+			&i.AllowedGradeIds,
+			&i.KeepForNextBlock,
+			&i.ReviewStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCourseCountsByIDs = `-- name: GetCourseCountsByIDs :many
 SELECT v.id, v.current_students
 FROM v_courses v
@@ -200,6 +265,31 @@ func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) erro
 		arg.PAccept,
 	)
 	return err
+}
+
+const updateCoursePlanning = `-- name: UpdateCoursePlanning :execrows
+UPDATE courses SET
+	keep_for_next_block = COALESCE($1::BOOLEAN,
+		keep_for_next_block),
+	review_status = COALESCE($2::review_status,
+		review_status)
+WHERE id = $3
+`
+
+type UpdateCoursePlanningParams struct {
+	KeepForNextBlock pgtype.Bool      `json:"keep_for_next_block"`
+	ReviewStatus     NullReviewStatus `json:"review_status"`
+	ID               string           `json:"id"`
+}
+
+// Each field is written only if the caller named it. Neither column
+// can be NULL, so NULL can spell absence, unlike in SetGradeWindow.
+func (q *Queries) UpdateCoursePlanning(ctx context.Context, arg UpdateCoursePlanningParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateCoursePlanning, arg.KeepForNextBlock, arg.ReviewStatus, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertCourses = `-- name: UpsertCourses :exec

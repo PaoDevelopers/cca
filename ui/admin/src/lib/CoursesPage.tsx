@@ -1,14 +1,17 @@
 import {
+	reviewStatuses,
+	updateCoursePlanning,
 	createCourse,
 	deleteCourse,
 	updateCourse,
 	type CourseInput,
+	type ReviewStatus,
 } from "@common/adminApi"
 import { capacityLabel } from "@common/capacity"
 import { filterByCel, useCelParser, type FilterMode } from "@common/cel"
 import { Button } from "@common/components/ui/button"
 import { Dialog, DialogHeader, DialogTitle } from "@common/components/ui/dialog"
-import { Checkbox } from "@common/components/ui/input"
+import { Checkbox, Label, NativeSelect } from "@common/components/ui/input"
 import {
 	Table,
 	TableBody,
@@ -27,13 +30,14 @@ import {
 	useState,
 	type ReactElement,
 } from "react"
+import { AddCourseStudent } from "./AddCourseStudent"
 import { ConfirmDelete } from "./ConfirmDelete"
 import { CourseEditor } from "./CourseEditor"
 import { courseCelContext } from "./courses"
 import { useAdminData } from "./data"
 import { DataTools } from "./DataTools"
 import { FilterBar } from "./FilterBar"
-import { ListIcon, PencilIcon } from "./icons"
+import { ListIcon, PencilIcon, PlusIcon } from "./icons"
 import { SortableHead, sortRows, type Sort } from "./sorting"
 
 interface Props {
@@ -54,13 +58,64 @@ const sortKeys = {
 } as const
 type SortKey = keyof typeof sortKeys
 
-const columnCount = 9
+const optionalColumns = [
+	"ID",
+	"Keep",
+	"Status",
+	"Category",
+	"Periods",
+	"Term",
+	"Students",
+	"Invite only",
+] as const
+type OptionalColumn = (typeof optionalColumns)[number]
+const storageKey = "cca-admin.courses.hidden-columns"
+
+function loadHiddenColumns(): OptionalColumn[] {
+	try {
+		const saved: unknown = JSON.parse(
+			localStorage.getItem(storageKey) ?? "[]",
+		)
+		return optionalColumns.filter(
+			(label): boolean => Array.isArray(saved) && saved.includes(label),
+		)
+	} catch {
+		return []
+	}
+}
 
 export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
+	const [placingID, setPlacingID] = useState<string | null>(null)
+	const placing = data.courses.find(
+		(course): boolean => course.id === placingID,
+	)
+	const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
+	function toggleColumn(label: OptionalColumn): void {
+		const next = hiddenColumns.includes(label)
+			? hiddenColumns.filter((column): boolean => column !== label)
+			: [...hiddenColumns, label]
+		setHiddenColumns(next)
+		try {
+			localStorage.setItem(storageKey, JSON.stringify(next))
+		} catch {
+			// The current view still works when browser storage is unavailable.
+		}
+	}
 	useEffect((): void => {
-		data.want("courses", "categories", "periods", "grades")
-	}, [data])
+		if (placingID === null) {
+			data.want("courses", "categories", "periods", "grades")
+		} else {
+			data.want(
+				"courses",
+				"categories",
+				"periods",
+				"grades",
+				"students",
+				"enrollments",
+			)
+		}
+	}, [data, placingID])
 
 	const [mode, setMode] = useState<FilterMode>("simple")
 	useCelParser(mode)
@@ -262,6 +317,38 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				)}
 			</div>
 
+			<details className="group rounded-lg border">
+				<summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium select-none hover:bg-accent/50 [&::-webkit-details-marker]:hidden">
+					<svg
+						aria-hidden="true"
+						viewBox="0 0 16 16"
+						className="size-4 text-muted-foreground transition-transform group-open:rotate-90"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.5"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					>
+						<path d="m6 4 4 4-4 4" />
+					</svg>
+					Choose columns
+				</summary>
+				<fieldset className="flex flex-wrap gap-x-5 gap-y-2 border-t px-4 py-4">
+					<legend className="sr-only">Visible course columns</legend>
+					{optionalColumns.map((label): ReactElement => (
+						<Label key={label} className="font-normal">
+							<Checkbox
+								checked={!hiddenColumns.includes(label)}
+								onChange={(): void => {
+									toggleColumn(label)
+								}}
+							/>
+							{label}
+						</Label>
+					))}
+				</fieldset>
+			</details>
+
 			<Table>
 				<TableHeader>
 					<TableRow>
@@ -291,38 +378,56 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								}}
 							/>
 						</TableHead>
-						<SortableHead
-							column="id"
-							label="ID"
-							sort={sort}
-							onSort={setSort}
-						/>
+						{!hiddenColumns.includes("ID") && (
+							<SortableHead
+								column="id"
+								label="ID"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Keep") && (
+							<TableHead scope="col">Keep</TableHead>
+						)}
+						{!hiddenColumns.includes("Status") && (
+							<TableHead scope="col">Status</TableHead>
+						)}
 						<SortableHead
 							column="name"
 							label="Name"
 							sort={sort}
 							onSort={setSort}
 						/>
-						<SortableHead
-							column="category"
-							label="Category"
-							sort={sort}
-							onSort={setSort}
-						/>
-						<TableHead scope="col">Periods</TableHead>
-						<SortableHead
-							column="term"
-							label="Term"
-							sort={sort}
-							onSort={setSort}
-						/>
-						<SortableHead
-							column="students"
-							label="Students"
-							sort={sort}
-							onSort={setSort}
-						/>
-						<TableHead scope="col">Invite only</TableHead>
+						{!hiddenColumns.includes("Category") && (
+							<SortableHead
+								column="category"
+								label="Category"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Periods") && (
+							<TableHead scope="col">Periods</TableHead>
+						)}
+						{!hiddenColumns.includes("Term") && (
+							<SortableHead
+								column="term"
+								label="Term"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Students") && (
+							<SortableHead
+								column="students"
+								label="Students"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Invite only") && (
+							<TableHead scope="col">Invite only</TableHead>
+						)}
 						<TableHead scope="col" className="text-right">
 							Actions
 						</TableHead>
@@ -359,30 +464,106 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 									}}
 								/>
 							</TableCell>
-							<TableCell>
-								<code className="font-medium">{course.id}</code>
-							</TableCell>
+							{!hiddenColumns.includes("ID") && (
+								<TableCell>
+									<code className="font-medium">
+										{course.id}
+									</code>
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Keep") && (
+								<TableCell>
+									<Checkbox
+										aria-label={`Keep ${course.name} for the next block`}
+										checked={course.keep_for_next_block}
+										onChange={(event): void => {
+											const keep =
+												event.currentTarget.checked
+											void run((): Promise<void> =>
+												updateCoursePlanning(
+													course.id,
+													{
+														keep_for_next_block:
+															keep,
+													},
+												),
+											)
+										}}
+									/>
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Status") && (
+								<TableCell>
+									<NativeSelect
+										aria-label={`Status for ${course.name}`}
+										className="h-8"
+										value={course.review_status}
+										onChange={(event): void => {
+											const status = event.currentTarget
+												.value as ReviewStatus
+											void run((): Promise<void> =>
+												updateCoursePlanning(
+													course.id,
+													{
+														review_status: status,
+													},
+												),
+											)
+										}}
+									>
+										{reviewStatuses.map(
+											(status): ReactElement => (
+												<option key={status}>
+													{status}
+												</option>
+											),
+										)}
+									</NativeSelect>
+								</TableCell>
+							)}
 							<TableCell>{course.name}</TableCell>
-							<TableCell>{course.category_id}</TableCell>
-							<TableCell
-								aria-label={
-									course.period_ids.length === 0
-										? "Empty"
-										: undefined
-								}
-							>
-								{course.period_ids.join(", ")}
-							</TableCell>
-							<TableCell>{course.term}</TableCell>
-							<TableCell className="tabular-nums">
-								{course.current_students}/
-								{capacityLabel(course.max_students)}
-							</TableCell>
-							<TableCell>
-								{course.invite_only ? "Yes" : "No"}
-							</TableCell>
+							{!hiddenColumns.includes("Category") && (
+								<TableCell>{course.category_id}</TableCell>
+							)}
+							{!hiddenColumns.includes("Periods") && (
+								<TableCell
+									aria-label={
+										course.period_ids.length === 0
+											? "Empty"
+											: undefined
+									}
+								>
+									{course.period_ids.join(", ")}
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Term") && (
+								<TableCell>{course.term}</TableCell>
+							)}
+							{!hiddenColumns.includes("Students") && (
+								<TableCell className="tabular-nums">
+									{course.current_students}/
+									{capacityLabel(course.max_students)}
+								</TableCell>
+							)}
+							{!hiddenColumns.includes("Invite only") && (
+								<TableCell>
+									{course.invite_only ? "Yes" : "No"}
+								</TableCell>
+							)}
 							<TableCell>
 								<div className="flex justify-end gap-1">
+									<Button
+										type="button"
+										variant="outline"
+										size="icon"
+										aria-label={`Add student to ${course.name}`}
+										tooltip="Add student"
+										onClick={(): void =>
+											setPlacingID(course.id)
+										}
+									>
+										<PlusIcon />
+									</Button>
 									<Button
 										type="button"
 										variant="outline"
@@ -436,7 +617,11 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					{shown.length === 0 && (
 						<TableRow>
 							<TableCell
-								colSpan={columnCount}
+								colSpan={
+									3 +
+									optionalColumns.length -
+									hiddenColumns.length
+								}
 								className="py-8 text-center text-muted-foreground"
 							>
 								{data.courses.length === 0
@@ -447,6 +632,14 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					)}
 				</TableBody>
 			</Table>
+
+			{placing && (
+				<AddCourseStudent
+					key={placing.id}
+					course={placing}
+					onClose={(): void => setPlacingID(null)}
+				/>
+			)}
 
 			{creating && (
 				<Dialog

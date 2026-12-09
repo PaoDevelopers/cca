@@ -5,6 +5,13 @@
 -- so there is no renaming layer between storage and presentation.
 CREATE TYPE legal_sex AS ENUM ('F', 'M', 'X');
 
+-- How far staff have got in reviewing a course for the next block.
+-- Enum values are display names:
+-- they are shown to administrators as-is,
+-- so there is no renaming layer between storage and presentation.
+CREATE TYPE review_status AS ENUM
+	('Not reviewed', 'Pending', 'Approved', 'Declined');
+
 -- The technical key of an entity (category, grade, period, course),
 -- spoken by every machine interface
 -- (imports, API payloads, violation codes, logs).

@@ -1525,4 +1525,315 @@ CH,s9999,true,true
 			"select-all was offered over a list the filter failed to narrow",
 		)
 	})
+
+	it("keeps a course's planning and adds a student from its row", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const page = await adminPage("#/courses")
+
+		try {
+			const row = page.locator("tr", { hasText: "Chess" })
+			const keep = row.getByLabel("Keep Chess for the next block")
+			const status = row.getByLabel("Status for Chess")
+			await keep.waitFor()
+
+			const kept = page.waitForResponse((r): boolean =>
+				r.url().endsWith("/admin/api/courses/CH/planning"),
+			)
+			await keep.click()
+			assert.equal((await kept).status(), 204)
+			const reviewed = page.waitForResponse((r): boolean =>
+				r.url().endsWith("/admin/api/courses/CH/planning"),
+			)
+			await status.selectOption("Approved")
+			assert.equal((await reviewed).status(), 204)
+
+			await page.reload()
+			await keep.waitFor()
+			assert.equal(await keep.isChecked(), true, "Keep did not persist")
+			assert.equal(
+				await status.inputValue(),
+				"Approved",
+				"Status did not persist",
+			)
+
+			const unknown = await page.request.put(
+				"/admin/api/courses/CH/planning",
+				{ data: { review_status: "Maybe" } },
+			)
+			assert.equal(unknown.status(), 400, "an unknown status was stored")
+
+			await row
+				.getByRole("button", { name: "Add student to Chess" })
+				.click()
+			const dialog = page.getByRole("dialog", {
+				name: "Add student to Chess",
+			})
+			const students = dialog.getByLabel("Students", { exact: true })
+			await students.waitFor()
+			await dialog
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await students.fill("Alice Example")
+			await students.press("Enter")
+			// Left open, the list would cover the Place button.
+			await page.getByRole("listbox").waitFor({ state: "hidden" })
+			await dialog
+				.getByRole("list", { name: "Selected students" })
+				.getByText("Alice Example")
+				.waitFor()
+			await dialog
+				.getByRole("button", { name: "Place 1 student" })
+				.click()
+			await page.getByText("Placed 1 student in Chess.").waitFor()
+			await dialog.waitFor({ state: "detached" })
+
+			await page.goto("/admin/#/enrollments?q=course:CH")
+			const enrollment = page.locator("tr", { hasText: subjects.alice })
+			await enrollment.waitFor()
+			// Placed with the defaults, droppable and counted toward the
+			// budget, which this table calls an own pick.
+			assert.match(await enrollment.innerText(), /\bOwn pick\b/)
+
+			await page.goto("/admin/#/courses")
+			await row
+				.getByRole("button", { name: "Add student to Chess" })
+				.click()
+			await dialog
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await students.fill("Alice Example")
+			const option = page.getByRole("option", { name: /Alice Example/ })
+			assert.match(await option.innerText(), /Already enrolled/)
+			assert.equal(await option.getAttribute("aria-disabled"), "true")
+			await students.press("Enter")
+			await dialog.getByText(/Already enrolled in Chess/).waitFor()
+			assert.equal(
+				await dialog
+					.getByRole("button", { name: "Place students" })
+					.isDisabled(),
+				true,
+				"an enrolled student was queued for placement",
+			)
+		} finally {
+			await page.request.delete("/admin/api/enrollments", {
+				data: { course_id: "CH", student_ids: [subjects.alice] },
+			})
+			stack.exec(
+				`UPDATE courses SET keep_for_next_block = false,
+					review_status = 'Not reviewed' WHERE id = 'CH'`,
+			)
+		}
+	})
+
+	// A school has hundreds of students, and a browser-drawn suggestion
+	// list for all of them runs the height of the screen.
+	it("places the student the admin meant, and says why it will not", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(
+			`INSERT INTO students (id, name, grade_id, legal_sex) VALUES
+				('s9201', 'Bob Example', 'Y9', 'M'),
+				('s9202', 'Pupil Zeller', 'Y9', 'F'),
+				('s9203', 'Pupil Zeller', 'Y9', 'F')`,
+		)
+		const page = await adminPage("#/enrollments")
+		try {
+			await page.request.post("/admin/api/enrollments", {
+				data: {
+					course_id: "CH",
+					student_ids: [subjects.alice],
+					student_droppable: true,
+					counts_toward_budget: false,
+					accept: [],
+				},
+			})
+			await page.reload()
+			const students = page.getByLabel("Students", { exact: true })
+			const course = page.getByLabel("Course", { exact: true })
+			const queued = page.getByRole("list", { name: "Selected students" })
+			const place = page.getByRole("button", { name: /^Place/ })
+			await students.waitFor()
+			await page
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+
+			await students.fill("Bob Example")
+			await students.press("Enter")
+			await page
+				.getByText("2 students are called “Bob Example”")
+				.waitFor()
+
+			await students.fill("Zeller")
+			await students.press("ArrowDown")
+			await students.press("ArrowDown")
+			const highlighted = page
+				.getByRole("listbox")
+				.getByRole("option", { selected: true })
+			assert.match(await highlighted.innerText(), /s9203/)
+			const put = await page.request.put("/admin/api/students", {
+				data: {
+					students: [
+						{
+							id: "s9200",
+							name: "Pupil Zeller",
+							grade_id: "Y9",
+							legal_sex: "F",
+						},
+					],
+					accept: [],
+				},
+			})
+			assert.ok(put.ok(), `upsert answered ${String(put.status())}`)
+			await page.getByRole("option", { name: /s9200/ }).waitFor()
+			assert.match(
+				await highlighted.innerText(),
+				/s9203/,
+				"a roster refresh moved the highlight to another student",
+			)
+			await students.press("Enter")
+			await queued.getByText("s9203").waitFor()
+			assert.equal(await queued.getByText("s9200").count(), 0)
+
+			await students.fill(subjects.alice)
+			await students.press("Enter")
+			await course.click()
+			await course.fill("Chess")
+			await course.press("ArrowDown")
+			await course.press("Enter")
+			await queued
+				.locator("li", { hasText: subjects.alice })
+				.getByText("Already enrolled")
+				.waitFor()
+			assert.equal(
+				await place.isDisabled(),
+				true,
+				"Place would fail the batch on a student Chess already holds",
+			)
+			await page
+				.getByRole("button", { name: "Remove Alice Example" })
+				.click()
+
+			await course.fill("Nope")
+			await course.press("Enter")
+			const error = page.getByRole("alert")
+			await error.waitFor()
+			await page.getByRole("heading", { name: "Enrollments" }).click()
+			await error.waitFor({ state: "hidden" })
+			await course.fill("Ba")
+			const list = page.getByRole("listbox")
+			await list.waitFor()
+			const field = await course.boundingBox()
+			const drawn = await list.boundingBox()
+			assert.ok(field !== null && drawn !== null)
+			assert.ok(
+				Math.abs(drawn.y - (field.y + field.height)) < 24 &&
+					Math.abs(drawn.x - field.x) < 24,
+				`after an error the course list is drawn at ${String(drawn.x)},${String(drawn.y)}, away from its box`,
+			)
+		} finally {
+			await page.request.delete("/admin/api/enrollments", {
+				data: { course_id: "CH", student_ids: [subjects.alice] },
+			})
+			stack.exec("DELETE FROM students WHERE id LIKE 's92__'")
+		}
+	})
+
+	it("offers students in a bounded list driven from the keyboard", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const values = Array.from(
+			{ length: 40 },
+			(_, i): string =>
+				`('s${String(9100 + i)}', 'Pupil${String(i)} Quillon', 'Y9', 'F')`,
+		)
+		stack.exec(
+			`INSERT INTO students (id, name, grade_id, legal_sex) VALUES ${values.join(", ")}`,
+		)
+
+		try {
+			const page = await adminPage("#/enrollments")
+			const students = page.getByLabel("Students", { exact: true })
+			await students.waitFor()
+			await page
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await students.fill("Quillon")
+
+			const listbox = page.getByRole("listbox")
+			await listbox.waitFor({ timeout: 5000 })
+			const box = await listbox.boundingBox()
+			const viewport = page.viewportSize()
+			assert.ok(box !== null && viewport !== null)
+			assert.ok(
+				box.height <= 300,
+				`the list is ${String(box.height)}px tall`,
+			)
+			assert.ok(
+				box.y >= 0 &&
+					box.x >= 0 &&
+					box.y + box.height <= viewport.height &&
+					box.x + box.width <= viewport.width,
+				"the list runs off the screen",
+			)
+			assert.ok(
+				await listbox.evaluate(
+					(el): boolean => el.scrollHeight > el.clientHeight,
+				),
+				"forty matches should scroll",
+			)
+
+			await students.press("ArrowDown")
+			const active = listbox.getByRole("option", { selected: true })
+			const name = (await active.innerText()).split("\n")[0] ?? ""
+			assert.match(name, /Quillon/)
+			await students.press("Enter")
+			await page
+				.getByRole("list", { name: "Selected students" })
+				.getByText(name)
+				.waitFor()
+			assert.equal(await students.inputValue(), "")
+
+			await page.goto("/admin/#/courses")
+			const addToChess = page
+				.locator("tr", { hasText: "Chess" })
+				.getByRole("button", { name: "Add student to Chess" })
+			const dialog = page.getByRole("dialog", {
+				name: "Add student to Chess",
+			})
+			const inDialog = dialog.getByLabel("Students", { exact: true })
+			await addToChess.click()
+			await dialog
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await dialog.getByRole("button", { name: "Cancel" }).click()
+			await dialog.waitFor({ state: "detached", timeout: 2000 })
+
+			await addToChess.click()
+			await inDialog.waitFor()
+			await inDialog.fill("Quillon")
+			const list = page.getByRole("listbox")
+			await list.waitFor({ timeout: 5000 })
+			assert.ok(
+				await list.evaluate((el): boolean => {
+					const r = el.getBoundingClientRect()
+					const top = document.elementFromPoint(
+						r.x + r.width / 2,
+						r.y + r.height / 2,
+					)
+					return top !== null && el.contains(top)
+				}),
+				"the list is hidden under the dialog",
+			)
+			await inDialog.press("Escape")
+			await list.waitFor({ state: "hidden" })
+			assert.equal(
+				await dialog.isVisible(),
+				true,
+				"Escape on the open list closed the dialog",
+			)
+		} finally {
+			stack.exec("DELETE FROM students WHERE id LIKE 's91__'")
+		}
+	})
 })

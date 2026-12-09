@@ -340,6 +340,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 				: data.enrollments.filter((s): boolean =>
 						matchesFilter(query, {
 							student: { exact: s.student_id },
+							number: s.student_id,
 							name: s.student_name,
 							grade: { exact: s.grade_id },
 							course: { exact: s.course_id },
@@ -534,8 +535,13 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 						</CardHeader>
 						<CardContent>
 							<EnrollmentForm
+								students={data.students}
+								enrollments={data.enrollments}
 								courses={data.courses}
-								courseByID={courseByID}
+								studentsReady={data.ready(
+									"students",
+									"enrollments",
+								)}
 								busy={data.busy}
 								runAccepting={runAccepting}
 							/>
@@ -543,6 +549,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 					</Card>
 
 					<FilterBar
+						placeholder="First name, surname, student number or course"
 						query={filter}
 						onQuery={setFilter}
 						mode={mode}
@@ -555,7 +562,8 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 						}
 						fields={{
 							student: "student ID (exact)",
-							name: "student name",
+							name: "first name or surname",
+							number: "all or part of a student number",
 							grade: "year group (exact)",
 							course: "course ID (exact)",
 							title: "course title",

@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -65,7 +67,7 @@ func (app *Server) apiCoursesList(w http.ResponseWriter, r *http.Request, _ *Use
 	ctx, cancel := readCtx(r.Context())
 	defer cancel()
 
-	courses, err := app.queries.GetCourses(ctx)
+	courses, err := app.queries.GetAdminCourses(ctx)
 	if err != nil {
 		app.apiDBError(r, w, err)
 
@@ -237,5 +239,69 @@ func (app *Server) apiCoursesDelete(w http.ResponseWriter, r *http.Request, aui 
 	app.logInfo(r, logMsgAdminCoursesDelete, slog.String("admin_username", aui.Username), slog.String("course_id", id))
 	app.wsHub.Broadcast(WSMessage("invalidate_courses"))
 	app.wsHub.Broadcast(WSMessage("invalidate_enrollments"))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Keep and the review status are staff planning for the next block:
+// no rule reads them and students never see them, so writing them
+// re-judges nothing and tells administrators only. Each is written
+// only if the body names it, so the two controls on a row cannot
+// carry back each other's stale value.
+func (app *Server) apiCoursesPlanning(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
+	ctx, cancel := writeCtx(r.Context())
+	defer cancel()
+
+	id := r.PathValue("id")
+
+	body, err := decodeBody[struct {
+		KeepForNextBlock *bool            `json:"keep_for_next_block"`
+		ReviewStatus     *db.ReviewStatus `json:"review_status"`
+	}](w, r)
+	if err != nil {
+		app.apiBadRequest(r, w, `expected {"keep_for_next_block": true} or {"review_status": "Approved"}`, err)
+
+		return
+	}
+
+	if body.KeepForNextBlock == nil && body.ReviewStatus == nil {
+		app.apiBadRequest(r, w, "name at least one of keep_for_next_block and review_status", nil)
+
+		return
+	}
+
+	keep := pgtype.Bool{Bool: false, Valid: body.KeepForNextBlock != nil}
+	if keep.Valid {
+		keep.Bool = *body.KeepForNextBlock
+	}
+
+	status := db.NullReviewStatus{ReviewStatus: "", Valid: body.ReviewStatus != nil}
+	if status.Valid {
+		status.ReviewStatus = *body.ReviewStatus
+	}
+
+	// An unknown status is refused by the enum, as a 400.
+	rows, err := app.queries.UpdateCoursePlanning(ctx, db.UpdateCoursePlanningParams{
+		ID:               id,
+		KeepForNextBlock: keep,
+		ReviewStatus:     status,
+	})
+	if err != nil {
+		app.apiDBError(r, w, err, slog.String("course_id", id))
+
+		return
+	}
+
+	if rows == 0 {
+		app.apiMissing(r, w, "course", slog.String("course_id", id))
+
+		return
+	}
+
+	app.logInfo(r, logMsgAdminCoursesPlanning,
+		slog.String("admin_username", aui.Username), slog.String("course_id", id),
+		slog.Any("keep_for_next_block", body.KeepForNextBlock),
+		slog.Any("review_status", body.ReviewStatus))
+	// No student list: administrators only.
+	app.wsHub.BroadcastToStudentsAndAdmins(nil, WSMessage("invalidate_courses"))
 	w.WriteHeader(http.StatusNoContent)
 }

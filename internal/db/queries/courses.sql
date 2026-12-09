@@ -30,3 +30,19 @@ WHERE v.id = ANY (sqlc.arg(course_ids)::TEXT[]);
 
 -- name: UpsertCourses :exec
 SELECT upsert_courses($1, $2);
+
+-- name: GetAdminCourses :many
+SELECT v.*, c.keep_for_next_block, c.review_status
+FROM v_courses v
+JOIN courses c ON c.id = v.id
+ORDER BY v.id;
+
+-- Each field is written only if the caller named it. Neither column
+-- can be NULL, so NULL can spell absence, unlike in SetGradeWindow.
+-- name: UpdateCoursePlanning :execrows
+UPDATE courses SET
+	keep_for_next_block = COALESCE(sqlc.narg(keep_for_next_block)::BOOLEAN,
+		keep_for_next_block),
+	review_status = COALESCE(sqlc.narg(review_status)::review_status,
+		review_status)
+WHERE id = sqlc.arg(id);

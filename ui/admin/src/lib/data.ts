@@ -17,6 +17,7 @@ import {
 	fetchPeriods,
 	fetchStudentStatus,
 	fetchStudents,
+	type AdminCourse,
 	type AdminStudent,
 	type PendingEnrollment,
 	type StudentStatus,
@@ -25,7 +26,6 @@ import { connectEvents } from "@common/events"
 import { AuthError, batchErrorMessage, violationsOf } from "@common/http"
 import type {
 	Category,
-	Course,
 	Enrollment,
 	Grade,
 	Period,
@@ -67,7 +67,7 @@ export class AdminData {
 	public categories: Category[] = []
 	public periods: Period[] = []
 	public grades: Grade[] = []
-	public courses: Course[] = []
+	public courses: AdminCourse[] = []
 	public students: AdminStudent[] = []
 	public enrollments: Enrollment[] = []
 	public pendingImport: PendingEnrollment[] = []
@@ -495,7 +495,7 @@ export class AdminData {
 				}
 			},
 			oncoursecount: (courseID, currentStudents): void => {
-				this.courses = this.courses.map((c): Course =>
+				this.courses = this.courses.map((c): AdminCourse =>
 					c.id === courseID
 						? { ...c, current_students: currentStudents }
 						: c,

@@ -280,4 +280,131 @@ describe("realtime", (): void => {
 			)
 		}
 	})
+
+	// Planning fields are staff-only, and every student page answers
+	// invalidate_courses by re-reading the courses and its eligibility,
+	// the heaviest read there is.
+	it("does not send students a planning change, but does a course edit", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+
+		try {
+			const context = await stack.contextFor("student", subjects.alice)
+			const page = await context.newPage()
+			const received: string[] = []
+			page.on("websocket", (socket): void => {
+				socket.on("framereceived", ({ payload }): void => {
+					if (typeof payload === "string") {
+						received.push(...payload.split("\n"))
+					}
+				})
+			})
+			await page.goto("/student/")
+			await page.getByRole("button", { name: /All courses/ }).click()
+
+			async function until(
+				what: string,
+				done: () => boolean,
+			): Promise<void> {
+				const deadline = Date.now() + 10_000
+				while (!done()) {
+					if (Date.now() > deadline) {
+						throw new Error(
+							`no ${what}; the page got: ${received.join(" | ")}`,
+						)
+					}
+					await new Promise((resolve): void => {
+						setTimeout(resolve, 50)
+					})
+				}
+			}
+
+			const adminContext = await stack.contextFor("admin", subjects.admin)
+			const admin = await adminContext.newPage()
+
+			// A category renamed to its own name goes to every student and
+			// changes nothing. Each client's queue is delivered in order,
+			// so once this frame is in, anything sent before it is too.
+			async function marker(): Promise<void> {
+				const seen = received.filter(
+					(m): boolean => m === "invalidate_categories",
+				).length
+				const renamed = await admin.request.put(
+					"/admin/api/categories/SPORT",
+					{ data: { name: "Sport" } },
+				)
+				assert.equal(renamed.status(), 204, await renamed.text())
+				await until(
+					"invalidate_categories",
+					(): boolean =>
+						received.filter(
+							(m): boolean => m === "invalidate_categories",
+						).length > seen,
+				)
+			}
+
+			await marker()
+			const start = received.length
+
+			const planned = await admin.request.put(
+				"/admin/api/courses/CH/planning",
+				{
+					data: {
+						keep_for_next_block: true,
+						review_status: "Approved",
+					},
+				},
+			)
+			assert.equal(planned.status(), 204, await planned.text())
+			await marker()
+			assert.ok(
+				!received.slice(start).includes("invalidate_courses"),
+				"a planning change reached a student",
+			)
+
+			// The editable fields as the server holds them, so the only
+			// change is the description.
+			const editable = [
+				"id",
+				"name",
+				"category_id",
+				"teacher",
+				"teacher_email",
+				"location",
+				"term",
+				"cost",
+				"max_students",
+				"invite_only",
+				"period_ids",
+				"allowed_legal_sexes",
+				"allowed_grade_ids",
+			]
+			const courses = (await (
+				await admin.request.get("/admin/api/courses")
+			).json()) as Array<Record<string, unknown>>
+			const chess = courses.find((c): boolean => c["id"] === "CH")
+			assert.ok(chess !== undefined)
+			const edited = await admin.request.put("/admin/api/courses/CH", {
+				data: {
+					...Object.fromEntries(
+						editable.map((key): [string, unknown] => [
+							key,
+							chess[key],
+						]),
+					),
+					description: "Rated games",
+					accept: [],
+				},
+			})
+			assert.equal(edited.status(), 204, await edited.text())
+			await until("invalidate_courses after a course edit", (): boolean =>
+				received.slice(start).includes("invalidate_courses"),
+			)
+		} finally {
+			stack.exec(
+				`UPDATE courses SET description = '', keep_for_next_block = false,
+					review_status = 'Not reviewed' WHERE id = 'CH'`,
+			)
+		}
+	})
 })
