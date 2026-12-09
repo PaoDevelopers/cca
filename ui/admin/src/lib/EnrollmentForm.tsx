@@ -8,11 +8,13 @@ import { Combobox, type ComboboxOption } from "@common/components/ui/combobox"
 import { closeDialog } from "@common/components/ui/dialog"
 import { Checkbox, Label } from "@common/components/ui/input"
 import { toast } from "@common/components/ui/toast"
-import type { Course } from "@common/types"
+import type { Course, Enrollment } from "@common/types"
 import { useId, useMemo, useRef, useState, type ReactElement } from "react"
 
 interface Props {
 	students: AdminStudent[]
+	enrollments: Enrollment[]
+	// Students and enrollments have both arrived.
 	studentsReady: boolean
 	courses: Course[]
 	// Set when the form is opened from a course, which then needs no
@@ -33,6 +35,7 @@ function placeLabel(count: number): string {
 
 export function EnrollmentForm({
 	students,
+	enrollments,
 	studentsReady,
 	courses,
 	course: fixedCourse,
@@ -65,15 +68,32 @@ export function EnrollmentForm({
 			new Map(courses.map((c): [string, Course] => [c.id, c])),
 		[courses],
 	)
+	const courseID = fixedCourse?.id ?? courseText.trim()
+	const courseName = fixedCourse?.name ?? courseByID.get(courseID)?.name
+	// Placing one of these would fail the whole batch on the primary key.
+	const enrolledIDs = useMemo(
+		(): Set<string> =>
+			new Set(
+				enrollments
+					.filter((e): boolean => e.course_id === courseID)
+					.map((e): string => e.student_id),
+			),
+		[enrollments, courseID],
+	)
 	const studentOptions = useMemo(
 		(): ComboboxOption[] =>
-			students.map((s): ComboboxOption => ({
-				value: s.id,
-				label: s.name,
-				hints: [s.id, s.grade_id],
-				disabled: selectedIDs.includes(s.id),
-			})),
-		[students, selectedIDs],
+			students.map((s): ComboboxOption => {
+				const enrolled = enrolledIDs.has(s.id)
+				return {
+					value: s.id,
+					label: s.name,
+					hints: enrolled
+						? [s.id, s.grade_id, "Already enrolled"]
+						: [s.id, s.grade_id],
+					disabled: enrolled || selectedIDs.includes(s.id),
+				}
+			}),
+		[students, enrolledIDs, selectedIDs],
 	)
 	const courseOptions = useMemo(
 		(): ComboboxOption[] =>
@@ -84,8 +104,6 @@ export function EnrollmentForm({
 			})),
 		[courses],
 	)
-	const courseID = fixedCourse?.id ?? courseText.trim()
-	const courseName = fixedCourse?.name ?? courseByID.get(courseID)?.name
 
 	function lookup(token: string): AdminStudent | undefined {
 		const key = token.toLowerCase()
@@ -129,8 +147,15 @@ export function EnrollmentForm({
 			setNotice(
 				`Check these student numbers and press Enter again: ${unknown.join(", ")}`,
 			)
-		} else {
-			queue(ids)
+			return
+		}
+		const enrolled = ids.filter((id): boolean => enrolledIDs.has(id))
+		const fresh = ids.filter((id): boolean => !enrolledIDs.has(id))
+		if (fresh.length > 0) queue(fresh)
+		if (enrolled.length > 0) {
+			setNotice(
+				`Already enrolled in ${courseName ?? courseID}, so not added: ${enrolled.join(", ")}`,
+			)
 		}
 	}
 

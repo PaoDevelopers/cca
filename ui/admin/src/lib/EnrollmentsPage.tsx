@@ -536,8 +536,12 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 						<CardContent>
 							<EnrollmentForm
 								students={data.students}
+								enrollments={data.enrollments}
 								courses={data.courses}
-								studentsReady={data.ready("students")}
+								studentsReady={data.ready(
+									"students",
+									"enrollments",
+								)}
 								busy={data.busy}
 								runAccepting={runAccepting}
 							/>

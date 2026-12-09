@@ -41,7 +41,8 @@ export function AddCourseStudent({
 			</DialogHeader>
 			<EnrollmentForm
 				students={data.students}
-				studentsReady={data.ready("students")}
+				enrollments={data.enrollments}
+				studentsReady={data.ready("students", "enrollments")}
 				courses={data.courses}
 				course={course}
 				busy={data.busy}

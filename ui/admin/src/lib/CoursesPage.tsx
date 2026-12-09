@@ -106,7 +106,14 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 		if (placingID === null) {
 			data.want("courses", "categories", "periods", "grades")
 		} else {
-			data.want("courses", "categories", "periods", "grades", "students")
+			data.want(
+				"courses",
+				"categories",
+				"periods",
+				"grades",
+				"students",
+				"enrollments",
+			)
 		}
 	}, [data, placingID])
 

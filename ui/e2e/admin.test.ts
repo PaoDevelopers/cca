@@ -1576,6 +1576,8 @@ CH,s9999,true,true
 				.waitFor({ state: "detached" })
 			await students.fill("Alice Example")
 			await students.press("Enter")
+			// Left open, the list would cover the Place button.
+			await page.getByRole("listbox").waitFor({ state: "hidden" })
 			await dialog
 				.getByRole("list", { name: "Selected students" })
 				.getByText("Alice Example")
@@ -1592,6 +1594,27 @@ CH,s9999,true,true
 			// Placed with the defaults, droppable and counted toward the
 			// budget, which this table calls an own pick.
 			assert.match(await enrollment.innerText(), /\bOwn pick\b/)
+
+			await page.goto("/admin/#/courses")
+			await row
+				.getByRole("button", { name: "Add student to Chess" })
+				.click()
+			await dialog
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+			await students.fill("Alice Example")
+			const option = page.getByRole("option", { name: /Alice Example/ })
+			assert.match(await option.innerText(), /Already enrolled/)
+			assert.equal(await option.getAttribute("aria-disabled"), "true")
+			await students.press("Enter")
+			await dialog.getByText(/Already enrolled in Chess/).waitFor()
+			assert.equal(
+				await dialog
+					.getByRole("button", { name: "Place students" })
+					.isDisabled(),
+				true,
+				"an enrolled student was queued for placement",
+			)
 		} finally {
 			await page.request.delete("/admin/api/enrollments", {
 				data: { course_id: "CH", student_ids: [subjects.alice] },
