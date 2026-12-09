@@ -49,7 +49,7 @@ export function EnrollmentForm({
 	// The two policy bits, chosen independently. The old three-valued
 	// type could not say "the student's own committed pick"; these can.
 	const [droppable, setDroppable] = useState(true)
-	const [budgeted, setBudgeted] = useState(false)
+	const [budgeted, setBudgeted] = useState(true)
 	const studentByID = useMemo(
 		(): Map<string, AdminStudent> =>
 			new Map(

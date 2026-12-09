@@ -1589,9 +1589,9 @@ CH,s9999,true,true
 			await page.goto("/admin/#/enrollments?q=course:CH")
 			const enrollment = page.locator("tr", { hasText: subjects.alice })
 			await enrollment.waitFor()
-			// Placed as droppable and outside the budget, which this
-			// table calls an invitation.
-			assert.match(await enrollment.innerText(), /\bInvitation\b/)
+			// Placed with the defaults, droppable and counted toward the
+			// budget, which this table calls an own pick.
+			assert.match(await enrollment.innerText(), /\bOwn pick\b/)
 		} finally {
 			await page.request.delete("/admin/api/enrollments", {
 				data: { course_id: "CH", student_ids: [subjects.alice] },
