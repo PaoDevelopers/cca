@@ -47,8 +47,16 @@ export function ErrorPopup({ message, ondismiss }: Props): ReactElement {
 			(lastInteraction.current?.isConnected ?? false)
 				? lastInteraction.current
 				: null
+		// The source may already anchor something of its own, such as a
+		// combobox list, so the error's name is added, then taken away.
+		const ownAnchor = source?.style.getPropertyValue("anchor-name") ?? ""
 		if (source !== null) {
-			source.style.setProperty("anchor-name", "--error-source")
+			source.style.setProperty(
+				"anchor-name",
+				ownAnchor === ""
+					? "--error-source"
+					: `${ownAnchor}, --error-source`,
+			)
 			el.classList.add("anchored")
 		} else {
 			el.classList.remove("anchored")
@@ -61,7 +69,8 @@ export function ErrorPopup({ message, ondismiss }: Props): ReactElement {
 		}
 
 		return (): void => {
-			source?.style.removeProperty("anchor-name")
+			if (ownAnchor === "") source?.style.removeProperty("anchor-name")
+			else source?.style.setProperty("anchor-name", ownAnchor)
 		}
 	}, [message])
 

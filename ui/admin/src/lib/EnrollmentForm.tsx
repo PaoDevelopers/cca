@@ -134,6 +134,12 @@ export function EnrollmentForm({
 		const named = students.filter(
 			(s): boolean => s.name.toLowerCase() === text.toLowerCase(),
 		)
+		if (named.length > 1) {
+			setNotice(
+				`${String(named.length)} students are called “${text}”. Pick one from the list.`,
+			)
+			return
+		}
 		const byName = named.length === 1 ? named[0] : undefined
 		const tokens = byName ? [byName.id] : text.split(/[\s,]+/)
 		const ids: string[] = []
@@ -264,6 +270,12 @@ export function EnrollmentForm({
 									<span className="text-muted-foreground">
 										· {id} · {s?.grade_id}
 									</span>
+									{enrolledIDs.has(id) && (
+										<span className="text-destructive">
+											{" "}
+											· Already enrolled
+										</span>
+									)}
 								</span>
 								<Button
 									type="button"
@@ -327,7 +339,14 @@ export function EnrollmentForm({
 					<Button
 						size="default"
 						disabled={
-							busy || !studentsReady || selectedIDs.length === 0
+							busy ||
+							!studentsReady ||
+							selectedIDs.length === 0 ||
+							// A queued student this course already holds fails
+							// the whole batch, so they must be removed first.
+							selectedIDs.some((id): boolean =>
+								enrolledIDs.has(id),
+							)
 						}
 					>
 						{placeLabel(selectedIDs.length)}

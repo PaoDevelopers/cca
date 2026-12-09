@@ -34,7 +34,9 @@ function Combobox({
 	const uid = React.useId().replaceAll(":", "")
 	const list = React.useRef<HTMLDivElement>(null)
 	const [open, setOpen] = React.useState(false)
-	const [active, setActive] = React.useState(-1)
+	// Kept by value, not position: a refreshed option list can shift
+	// positions under the highlight and Enter would pick a neighbour.
+	const [activeValue, setActiveValue] = React.useState<string | null>(null)
 
 	const matches = React.useMemo(() => {
 		const words = value.toLowerCase().split(/\s+/).filter(Boolean)
@@ -44,6 +46,7 @@ function Combobox({
 			return words.every((word) => text.includes(word))
 		})
 	}, [options, value])
+	const active = matches.findIndex((option) => option.value === activeValue)
 	const current = open ? matches[active] : undefined
 
 	React.useEffect(() => {
@@ -61,7 +64,7 @@ function Combobox({
 
 	function close() {
 		setOpen(false)
-		setActive(-1)
+		setActiveValue(null)
 	}
 
 	function pick(option: ComboboxOption) {
@@ -76,8 +79,9 @@ function Combobox({
 		const start = active === -1 && step === -1 ? count : active
 		for (let i = 1; i <= count; i++) {
 			const next = (((start + step * i) % count) + count) % count
-			if (!matches[next]?.disabled) {
-				setActive(next)
+			const option = matches[next]
+			if (option && !option.disabled) {
+				setActiveValue(option.value)
 				return
 			}
 		}
@@ -107,7 +111,7 @@ function Combobox({
 				onChange={(event) => {
 					onValueChange(event.currentTarget.value)
 					setOpen(true)
-					setActive(-1)
+					setActiveValue(null)
 				}}
 				onKeyDown={(event) => {
 					if (event.nativeEvent.isComposing) return
@@ -153,7 +157,8 @@ function Combobox({
 							aria-disabled={option.disabled}
 							className="flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground"
 							onMouseMove={() => {
-								if (index !== active) setActive(index)
+								if (index !== active)
+									setActiveValue(option.value)
 							}}
 							onClick={() => {
 								pick(option)

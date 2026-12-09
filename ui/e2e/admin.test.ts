@@ -1628,6 +1628,117 @@ CH,s9999,true,true
 
 	// A school has hundreds of students, and a browser-drawn suggestion
 	// list for all of them runs the height of the screen.
+	it("places the student the admin meant, and says why it will not", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(
+			`INSERT INTO students (id, name, grade_id, legal_sex) VALUES
+				('s9201', 'Bob Example', 'Y9', 'M'),
+				('s9202', 'Pupil Zeller', 'Y9', 'F'),
+				('s9203', 'Pupil Zeller', 'Y9', 'F')`,
+		)
+		const page = await adminPage("#/enrollments")
+		try {
+			await page.request.post("/admin/api/enrollments", {
+				data: {
+					course_id: "CH",
+					student_ids: [subjects.alice],
+					student_droppable: true,
+					counts_toward_budget: false,
+					accept: [],
+				},
+			})
+			await page.reload()
+			const students = page.getByLabel("Students", { exact: true })
+			const course = page.getByLabel("Course", { exact: true })
+			const queued = page.getByRole("list", { name: "Selected students" })
+			const place = page.getByRole("button", { name: /^Place/ })
+			await students.waitFor()
+			await page
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+
+			await students.fill("Bob Example")
+			await students.press("Enter")
+			await page
+				.getByText("2 students are called “Bob Example”")
+				.waitFor()
+
+			await students.fill("Zeller")
+			await students.press("ArrowDown")
+			await students.press("ArrowDown")
+			const highlighted = page
+				.getByRole("listbox")
+				.getByRole("option", { selected: true })
+			assert.match(await highlighted.innerText(), /s9203/)
+			const put = await page.request.put("/admin/api/students", {
+				data: {
+					students: [
+						{
+							id: "s9200",
+							name: "Pupil Zeller",
+							grade_id: "Y9",
+							legal_sex: "F",
+						},
+					],
+					accept: [],
+				},
+			})
+			assert.ok(put.ok(), `upsert answered ${String(put.status())}`)
+			await page.getByRole("option", { name: /s9200/ }).waitFor()
+			assert.match(
+				await highlighted.innerText(),
+				/s9203/,
+				"a roster refresh moved the highlight to another student",
+			)
+			await students.press("Enter")
+			await queued.getByText("s9203").waitFor()
+			assert.equal(await queued.getByText("s9200").count(), 0)
+
+			await students.fill(subjects.alice)
+			await students.press("Enter")
+			await course.click()
+			await course.fill("Chess")
+			await course.press("ArrowDown")
+			await course.press("Enter")
+			await queued
+				.locator("li", { hasText: subjects.alice })
+				.getByText("Already enrolled")
+				.waitFor()
+			assert.equal(
+				await place.isDisabled(),
+				true,
+				"Place would fail the batch on a student Chess already holds",
+			)
+			await page
+				.getByRole("button", { name: "Remove Alice Example" })
+				.click()
+
+			await course.fill("Nope")
+			await course.press("Enter")
+			const error = page.getByRole("alert")
+			await error.waitFor()
+			await page.getByRole("heading", { name: "Enrollments" }).click()
+			await error.waitFor({ state: "hidden" })
+			await course.fill("Ba")
+			const list = page.getByRole("listbox")
+			await list.waitFor()
+			const field = await course.boundingBox()
+			const drawn = await list.boundingBox()
+			assert.ok(field !== null && drawn !== null)
+			assert.ok(
+				Math.abs(drawn.y - (field.y + field.height)) < 24 &&
+					Math.abs(drawn.x - field.x) < 24,
+				`after an error the course list is drawn at ${String(drawn.x)},${String(drawn.y)}, away from its box`,
+			)
+		} finally {
+			await page.request.delete("/admin/api/enrollments", {
+				data: { course_id: "CH", student_ids: [subjects.alice] },
+			})
+			stack.exec("DELETE FROM students WHERE id LIKE 's92__'")
+		}
+	})
+
 	it("offers students in a bounded list driven from the keyboard", async (): Promise<void> => {
 		assert.ok(harness !== null)
 		const stack = harness
