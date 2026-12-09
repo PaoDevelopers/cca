@@ -5,7 +5,7 @@ import { Input } from "@common/components/ui/input"
 interface ComboboxOption {
 	value: string
 	label: string
-	hint?: string
+	hints?: string[]
 	disabled?: boolean
 }
 
@@ -40,7 +40,7 @@ function Combobox({
 		const words = value.toLowerCase().split(/\s+/).filter(Boolean)
 		return options.filter((option) => {
 			const text =
-				`${option.label} ${option.value} ${option.hint ?? ""}`.toLowerCase()
+				`${option.label} ${option.value} ${(option.hints ?? []).join(" ")}`.toLowerCase()
 			return words.every((word) => text.includes(word))
 		})
 	}, [options, value])
@@ -148,7 +148,7 @@ function Combobox({
 							role="option"
 							aria-selected={index === active}
 							aria-disabled={option.disabled}
-							className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground"
+							className="flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground"
 							onMouseMove={() => {
 								if (index !== active) setActive(index)
 							}}
@@ -157,11 +157,14 @@ function Combobox({
 							}}
 						>
 							<span className="truncate">{option.label}</span>
-							{option.hint !== undefined && (
-								<span className="ml-auto shrink-0 text-muted-foreground">
-									{option.hint}
+							{option.hints?.map((hint) => (
+								<span
+									key={hint}
+									className="shrink-0 text-muted-foreground"
+								>
+									{hint}
 								</span>
-							)}
+							))}
 						</div>
 					))
 				)}

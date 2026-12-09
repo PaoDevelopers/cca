@@ -70,7 +70,7 @@ export function EnrollmentForm({
 			students.map((s): ComboboxOption => ({
 				value: s.id,
 				label: s.name,
-				hint: `${s.id} · ${s.grade_id}`,
+				hints: [s.id, s.grade_id],
 				disabled: selectedIDs.includes(s.id),
 			})),
 		[students, selectedIDs],
@@ -80,7 +80,7 @@ export function EnrollmentForm({
 			courses.map((c): ComboboxOption => ({
 				value: c.id,
 				label: c.name,
-				hint: `${c.id} · ${c.teacher}`,
+				hints: [c.id, c.teacher],
 			})),
 		[courses],
 	)
