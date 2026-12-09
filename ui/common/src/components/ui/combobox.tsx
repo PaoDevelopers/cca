@@ -98,7 +98,9 @@ function Combobox({
 				value={value}
 				className={className}
 				style={{ anchorName: `--${uid}-list` }}
-				onFocus={() => {
+				// Not on focus: a dialog focuses this box as it opens, and
+				// the list would cover the dialog's buttons.
+				onClick={() => {
 					setOpen(true)
 				}}
 				onBlur={close}

@@ -1661,18 +1661,22 @@ CH,s9999,true,true
 			assert.equal(await students.inputValue(), "")
 
 			await page.goto("/admin/#/courses")
-			await page
+			const addToChess = page
 				.locator("tr", { hasText: "Chess" })
 				.getByRole("button", { name: "Add student to Chess" })
-				.click()
 			const dialog = page.getByRole("dialog", {
 				name: "Add student to Chess",
 			})
 			const inDialog = dialog.getByLabel("Students", { exact: true })
-			await inDialog.waitFor()
+			await addToChess.click()
 			await dialog
 				.getByText("Loading students…")
 				.waitFor({ state: "detached" })
+			await dialog.getByRole("button", { name: "Cancel" }).click()
+			await dialog.waitFor({ state: "detached", timeout: 2000 })
+
+			await addToChess.click()
+			await inDialog.waitFor()
 			await inDialog.fill("Quillon")
 			const list = page.getByRole("listbox")
 			await list.waitFor({ timeout: 5000 })
