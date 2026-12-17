@@ -381,7 +381,9 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				</fieldset>
 			</details>
 
-			<Table>
+			{/* Tighter than other tables: every column on, the action
+			 * buttons still have to fit in a 1440px window. */}
+			<Table className="[&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-normal [&_th_button]:text-left">
 				<TableHeader>
 					<TableRow>
 						<TableHead scope="col" className="w-10">
@@ -544,7 +546,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								<TableCell>
 									<NativeSelect
 										aria-label={`Status for ${course.name}`}
-										className="h-8"
+										className="h-8 min-w-max"
 										value={course.review_status}
 										onChange={(event): void => {
 											const status = event.currentTarget
