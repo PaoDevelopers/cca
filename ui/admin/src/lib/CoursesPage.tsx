@@ -1,3 +1,4 @@
+import { CategoryBadge, categoryColours } from "./CategoryBadge"
 import {
 	reviewStatuses,
 	updateCoursePlanning,
@@ -187,6 +188,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					}),
 				)
 
+	const coloursByID = categoryColours(data.categories)
 	const shown = sortRows(filtered, sort, (c, key) => sortKeys[key](c))
 
 	// A course deleted elsewhere leaves a stale ID behind. Dropping
@@ -549,7 +551,12 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								<TableCell>{course.location || "—"}</TableCell>
 							)}
 							{!hiddenColumns.includes("Category") && (
-								<TableCell>{course.category_id}</TableCell>
+								<TableCell>
+									<CategoryBadge
+										id={course.category_id}
+										coloursByID={coloursByID}
+									/>
+								</TableCell>
 							)}
 							{!hiddenColumns.includes("Periods") && (
 								<TableCell
