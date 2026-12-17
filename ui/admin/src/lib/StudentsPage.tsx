@@ -5,7 +5,7 @@ import {
 	type AdminStudent,
 } from "@common/adminApi"
 import { filterByCel, useCelParser, type FilterMode } from "@common/cel"
-import { NativeSelect } from "@common/components/ui/input"
+import { RequirementsFilter } from "./RequirementsFilter"
 import { Button } from "@common/components/ui/button"
 import {
 	Table,
@@ -276,19 +276,10 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 			/>
 			<FilterBar
 				extra={
-					<label className="flex items-center gap-2 text-sm">
-						Requirements
-						<NativeSelect
-							value={requirements}
-							onChange={(event) =>
-								setRequirements(event.currentTarget.value)
-							}
-						>
-							<option value="">All</option>
-							<option>Unsatisfied</option>
-							<option>OK</option>
-						</NativeSelect>
-					</label>
+					<RequirementsFilter
+						value={requirements}
+						onChange={setRequirements}
+					/>
 				}
 				query={filter}
 				onQuery={setFilter}
