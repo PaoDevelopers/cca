@@ -1,15 +1,16 @@
 import { Badge } from "@common/components/ui/badge"
 import type { ReactElement } from "react"
 
+// Important, because Badge sets a text colour of its own.
 const colours = [
-	"bg-teal-100 text-teal-900",
-	"bg-indigo-100 text-indigo-900",
-	"bg-amber-100 text-amber-900",
-	"bg-rose-100 text-rose-900",
-	"bg-sky-100 text-sky-900",
-	"bg-purple-100 text-purple-900",
-	"bg-lime-100 text-lime-900",
-	"bg-orange-100 text-orange-900",
+	"bg-teal-100 text-teal-900! dark:bg-teal-400/15 dark:text-teal-300!",
+	"bg-indigo-100 text-indigo-900! dark:bg-indigo-400/15 dark:text-indigo-300!",
+	"bg-amber-100 text-amber-900! dark:bg-amber-400/15 dark:text-amber-300!",
+	"bg-rose-100 text-rose-900! dark:bg-rose-400/15 dark:text-rose-300!",
+	"bg-sky-100 text-sky-900! dark:bg-sky-400/15 dark:text-sky-300!",
+	"bg-purple-100 text-purple-900! dark:bg-purple-400/15 dark:text-purple-300!",
+	"bg-lime-100 text-lime-900! dark:bg-lime-400/15 dark:text-lime-300!",
+	"bg-orange-100 text-orange-900! dark:bg-orange-400/15 dark:text-orange-300!",
 ]
 
 // Use the full category list so filtering or sorting courses never changes a colour.

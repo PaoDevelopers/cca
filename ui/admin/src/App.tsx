@@ -102,7 +102,7 @@ function Shell(): ReactElement {
 	return (
 		<>
 			<div className="flex flex-1 flex-col md:flex-row">
-				<aside className="z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-emerald-950 text-emerald-50 px-4 py-3 md:sticky md:top-0 md:h-svh md:w-56 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-5">
+				<aside className="z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-[#5cb531]/30 px-4 py-3 md:sticky md:top-0 md:h-svh md:w-56 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-5 dark:bg-[#5cb531]/40">
 					<h1 className="text-lg font-semibold tracking-tight md:px-3 md:pb-3">
 						CCA Admin Panel
 					</h1>
@@ -120,15 +120,15 @@ function Shell(): ReactElement {
 									route === hash ? "page" : undefined
 								}
 								className={cn(
-									"rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap text-emerald-100 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-white",
-									"aria-[current=page]:bg-emerald-100 aria-[current=page]:text-emerald-950",
+									"rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:bg-background/50",
+									"aria-[current=page]:bg-background",
 								)}
 							>
 								{label}
 							</a>
 						))}
 					</nav>
-					<div className="ml-auto flex min-w-0 items-center gap-1 md:mt-auto md:ml-0 md:border-t md:border-white/20 md:pt-3 md:pl-3">
+					<div className="ml-auto flex min-w-0 items-center gap-1 md:mt-auto md:ml-0 md:border-t md:pt-3 md:pl-3">
 						{account !== null && (
 							<span
 								className="min-w-0 flex-1 truncate text-sm"
@@ -143,7 +143,6 @@ function Shell(): ReactElement {
 								type="submit"
 								variant="outline"
 								size="icon"
-								className="text-muted-foreground hover:text-foreground"
 								aria-label="Sign out"
 								tooltip="Sign out"
 							>

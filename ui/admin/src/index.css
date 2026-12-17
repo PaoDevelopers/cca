@@ -5,13 +5,65 @@
 @source ".";
 @source "../../common/src/components";
 
-@media (prefers-color-scheme: light) {
+/* This panel's own colours over the shared tokens. Every token is set
+ * here for both schemes, because these rules follow theme.css and a
+ * light value alone would also replace its dark one. */
+:root {
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.1776 0 0);
+	--card: oklch(0.9761 0 0);
+	--card-foreground: oklch(0.1776 0 0);
+	--popover: oklch(0.9711 0.0074 80.7211);
+	--popover-foreground: oklch(0.3 0.0358 30.2042);
+	--primary: #1a6b3a;
+	--primary-foreground: oklch(1 0 0);
+	--secondary: oklch(0.952 0.0132 159.9115);
+	--secondary-foreground: oklch(0.4675 0.1095 152.1548);
+	--muted: oklch(0.9551 0 0);
+	--muted-foreground: oklch(0.5173 0 0);
+	--accent: oklch(0.9161 0.0326 152.4267);
+	--accent-foreground: oklch(0.3758 0.0806 150.881);
+	--destructive: oklch(0.5433 0.174 29.6967);
+	--destructive-foreground: oklch(1 0 0);
+	--border: oklch(0.9067 0 0);
+	--input: oklch(0.9067 0 0);
+	--ring: oklch(0.4675 0.1095 152.1548);
+}
+
+/* Built from five colours: green #5cb531, surfaces #141115 and #373438,
+ * text #b3b3b3 and #fefefe. The card and muted surfaces are steps
+ * between the two, and the borders are the grey made translucent. Text
+ * on the green is dark because white on it is only 2.6:1. */
+@media (prefers-color-scheme: dark) {
 	:root {
-		--primary: var(--color-emerald-900);
-		--ring: var(--color-emerald-700);
-		--accent: var(--color-emerald-50);
-		--accent-foreground: var(--color-emerald-950);
-		--muted: #eef5f1;
-		--muted-foreground: #456057;
+		--background: #141115;
+		--foreground: #fefefe;
+		--card: #211e22;
+		--card-foreground: #fefefe;
+		--popover: #373438;
+		--popover-foreground: #fefefe;
+		--primary: #5cb531;
+		--primary-foreground: #141115;
+		--secondary: #373438;
+		--secondary-foreground: #fefefe;
+		--muted: #282529;
+		--muted-foreground: #b3b3b3;
+		--accent: #373438;
+		--accent-foreground: #fefefe;
+		--destructive: #ff8a80;
+		--destructive-foreground: #141115;
+		--border: rgb(179 179 179 / 22%);
+		--input: rgb(179 179 179 / 40%);
+		--ring: #5cb531;
+	}
+
+	/* The shared hover lightens the button until its white label is
+	 * 2.7:1 on this red, so here it darkens instead. */
+	[data-slot="button"][data-variant="destructive"]:hover {
+		background-color: color-mix(
+			in srgb,
+			var(--destructive) 50%,
+			transparent
+		);
 	}
 }
