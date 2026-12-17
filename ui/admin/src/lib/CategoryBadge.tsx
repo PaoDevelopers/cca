@@ -14,13 +14,13 @@ const colours = [
 
 // Use the full category list so filtering or sorting courses never changes a colour.
 export function categoryColours(
-	categories: readonly { id: string }[],
+	categories: ReadonlyArray<{ id: string }>,
 ): Map<string, string> {
 	return new Map(
 		categories
 			.map((c) => c.id)
 			.sort()
-			.map((id, index) => [id, colours[index % colours.length]!]),
+			.map((id, index) => [id, colours[index % colours.length] ?? ""]),
 	)
 }
 
