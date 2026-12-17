@@ -29,9 +29,9 @@
 	--primary: #5cb531;
 	--primary-foreground: #222222;
 	--primary-text: #36741a;
-	--secondary: #d8edcc;
+	--secondary: #c9e5b8;
 	--secondary-foreground: #2f6616;
-	--muted: #e1f0d8;
+	--muted: #d9eecd;
 	--muted-foreground: #666666;
 	--accent: #fcf1d6;
 	--accent-foreground: #333333;
@@ -72,7 +72,7 @@ main form,
 
 @media (prefers-color-scheme: light) {
 	body {
-		background-color: #f2f8ee;
+		background-color: #e6f5dc;
 	}
 }
 
