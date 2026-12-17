@@ -59,6 +59,9 @@ const columns: Array<{ key: SortKey; label: string }> = [
 	{ key: "requirements", label: "Requirements" },
 ]
 
+// The filter box's term for one of the Requirements selector's options.
+const requirementsTerm = /(?:^|\s)requirements:(ok|unsatisfied)(?=\s|$)/i
+
 export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
 
@@ -208,6 +211,21 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 			? matches
 			: matches.filter((s) => requirementsText(s.id) === requirements)
 
+	// The home page links here with the term in the box, so the selector
+	// shows it, and takes it out of the box once another option is picked.
+	const typed =
+		mode === "simple"
+			? requirementsTerm.exec(filter)?.[1]?.toLowerCase()
+			: undefined
+	const typedRequirements =
+		["OK", "Unsatisfied"].find((o) => o.toLowerCase() === typed) ?? ""
+	const chooseRequirements = (next: string): void => {
+		setRequirements(next)
+		if (typed !== undefined) {
+			setFilter(filter.replace(requirementsTerm, "").trim())
+		}
+	}
+
 	const sortValue = (s: AdminStudent, key: SortKey): string | number => {
 		switch (key) {
 			case "id":
@@ -297,8 +315,8 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 			<FilterBar
 				extra={
 					<RequirementsFilter
-						value={requirements}
-						onChange={setRequirements}
+						value={requirements || typedRequirements}
+						onChange={chooseRequirements}
 					/>
 				}
 				query={filter}

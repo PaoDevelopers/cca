@@ -99,6 +99,58 @@ describe("admin", (): void => {
 		await page.getByText("Alice Example").waitFor()
 	})
 
+	// The home page's link puts the term in the filter box, and the
+	// selector beside it has to say what the list is narrowed to.
+	it("lists the students the home page counts as short", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(
+			"UPDATE grades SET min_distinct_categories = 1 WHERE id = 'Y9'",
+		)
+
+		try {
+			const page = await adminPage("#/")
+			await page.request.post("/admin/api/enrollments", {
+				data: {
+					course_id: "CH",
+					student_ids: [subjects.alice],
+					student_droppable: true,
+					counts_toward_budget: true,
+					accept: [],
+				},
+			})
+			await page.reload()
+			await page.getByRole("link", { name: /1 of 2 still short/ }).click()
+
+			const selector = page.getByRole("combobox", {
+				name: "Requirements",
+			})
+			const rows = page.locator("tbody tr")
+			await page.getByText("1 of 2 students shown").waitFor()
+			assert.match(await rows.innerText(), /Bob Example[^]*Unsatisfied/)
+			assert.equal(await selector.inputValue(), "Unsatisfied")
+
+			// The selector takes the term over rather than adding to it.
+			await selector.selectOption({ label: "OK" })
+			await page.getByText("Alice Example").waitFor()
+			assert.equal(await rows.count(), 1)
+			const box = page.locator("input[type=search]")
+			assert.equal(await box.inputValue(), "grade:Y9")
+
+			await selector.selectOption({ label: "Unsatisfied" })
+			await page.getByText("Bob Example").waitFor()
+			assert.equal(await rows.count(), 1)
+
+			await selector.selectOption({ label: "All" })
+			await page.getByText("2 students", { exact: true }).waitFor()
+		} finally {
+			stack.exec(`
+				DELETE FROM enrollments WHERE student_id = '${subjects.alice}';
+				UPDATE grades SET min_distinct_categories = 0 WHERE id = 'Y9';
+			`)
+		}
+	})
+
 	it("lists the seeded students", async (): Promise<void> => {
 		const page = await adminPage("#/students")
 		await page.getByText("Alice Example").waitFor()
@@ -295,6 +347,67 @@ describe("admin", (): void => {
 
 		const box = page.locator('input[type="search"]').first()
 		assert.equal(await box.inputValue(), "grade:Y9")
+	})
+
+	it("sorts courses by lead teacher and location", async (): Promise<void> => {
+		const page = await adminPage("#/courses")
+		await page.getByText("Basketball").waitFor()
+
+		const sorted = async (
+			column: string,
+			direction: string,
+		): Promise<string> => {
+			await page.getByRole("button", { name: column }).click()
+			await page
+				.locator(`th[aria-sort=${direction}]`, { hasText: column })
+				.waitFor()
+			const names = await page
+				.getByRole("cell", { name: /^(Basketball|Baking|Chess)$/ })
+				.allInnerTexts()
+			return names.join()
+		}
+
+		// Kim, Mel, Ray; then Gym, Kitchen, S206.
+		assert.equal(
+			await sorted("Lead teacher", "ascending"),
+			"Baking,Basketball,Chess",
+		)
+		assert.equal(
+			await sorted("Lead teacher", "descending"),
+			"Chess,Basketball,Baking",
+		)
+		assert.equal(
+			await sorted("Location", "ascending"),
+			"Basketball,Baking,Chess",
+		)
+		assert.equal(
+			await sorted("Location", "descending"),
+			"Chess,Baking,Basketball",
+		)
+	})
+
+	it("remembers the chosen course columns across a reload", async (): Promise<void> => {
+		const page = await adminPage("#/courses")
+		const location = page.getByRole("columnheader", { name: "Location" })
+		await location.waitFor()
+
+		await page.getByText("Choose columns", { exact: true }).click()
+		await page.getByLabel("Location", { exact: true }).uncheck()
+		await location.waitFor({ state: "detached" })
+
+		await page.reload()
+		await page.getByText("Basketball").waitFor()
+		assert.equal(await location.count(), 0)
+		assert.equal(
+			await page
+				.getByRole("columnheader", { name: "Lead teacher" })
+				.count(),
+			1,
+		)
+
+		await page.getByText("Choose columns", { exact: true }).click()
+		await page.getByLabel("Location", { exact: true }).check()
+		await location.waitFor()
 	})
 
 	it("keeps list management above the results and reports their count", async (): Promise<void> => {
