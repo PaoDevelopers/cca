@@ -5,29 +5,75 @@
 @source ".";
 @source "../../common/src/components";
 
+/* Text in the primary colour takes its own token, so it can be darker
+ * than the fill: the green itself is only 2.6:1 on white. */
+@theme inline {
+	--text-color-primary: var(--primary-text);
+}
+
 /* This panel's own colours over the shared tokens. Every token is set
  * here for both schemes, because these rules follow theme.css and a
- * light value alone would also replace its dark one. */
+ * light value alone would also replace its dark one.
+ *
+ * Light is the palette of www.ykpaoschool.cn: green #5cb531, gold
+ * #f1bb33 as a tint for highlights, and white panels on pale green.
+ * --background is the white of the panels, which is what the shared
+ * components mean by it; the page itself is coloured below. */
 :root {
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.1776 0 0);
-	--card: oklch(0.9761 0 0);
-	--card-foreground: oklch(0.1776 0 0);
-	--popover: oklch(0.9711 0.0074 80.7211);
-	--popover-foreground: oklch(0.3 0.0358 30.2042);
-	--primary: #1a6b3a;
-	--primary-foreground: oklch(1 0 0);
-	--secondary: oklch(0.952 0.0132 159.9115);
-	--secondary-foreground: oklch(0.4675 0.1095 152.1548);
-	--muted: oklch(0.9551 0 0);
-	--muted-foreground: oklch(0.5173 0 0);
-	--accent: oklch(0.9161 0.0326 152.4267);
-	--accent-foreground: oklch(0.3758 0.0806 150.881);
+	--background: #ffffff;
+	--foreground: #333333;
+	--card: #ffffff;
+	--card-foreground: #333333;
+	--popover: #ffffff;
+	--popover-foreground: #333333;
+	--primary: #5cb531;
+	--primary-foreground: #222222;
+	--primary-text: #36741a;
+	--secondary: #d8edcc;
+	--secondary-foreground: #2f6616;
+	--muted: #e1f0d8;
+	--muted-foreground: #666666;
+	--accent: #fcf1d6;
+	--accent-foreground: #333333;
 	--destructive: oklch(0.5433 0.174 29.6967);
-	--destructive-foreground: oklch(1 0 0);
-	--border: oklch(0.9067 0 0);
-	--input: oklch(0.9067 0 0);
-	--ring: oklch(0.4675 0.1095 152.1548);
+	--destructive-foreground: #ffffff;
+	--border: #dddddd;
+	--input: #dddddd;
+	--ring: #5cb531;
+}
+
+@media (prefers-color-scheme: light) {
+	body {
+		background-color: #f2f8ee;
+	}
+
+	/* These have no background of their own and would show the page. */
+	main details,
+	main form,
+	[data-slot="table-container"],
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="native-select"] {
+		background-color: var(--background);
+	}
+
+	/* Translucent red turns brown over the green of the page and of
+	 * selected rows, so both tints are mixed with white instead. */
+	.bg-destructive\/10 {
+		background-color: color-mix(
+			in srgb,
+			var(--destructive) 10%,
+			white
+		);
+	}
+
+	.bg-destructive\/15 {
+		background-color: color-mix(
+			in srgb,
+			var(--destructive) 15%,
+			white
+		);
+	}
 }
 
 /* Built from five colours: green #5cb531, surfaces #141115 and #373438,
@@ -44,6 +90,7 @@
 		--popover-foreground: #fefefe;
 		--primary: #5cb531;
 		--primary-foreground: #141115;
+		--primary-text: #5cb531;
 		--secondary: #373438;
 		--secondary-foreground: #fefefe;
 		--muted: #282529;
