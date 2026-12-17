@@ -52,6 +52,8 @@ interface Props {
 const sortKeys = {
 	id: (c: Course): string => c.id,
 	name: (c: Course): string => c.name,
+	teacher: (c: Course): string => c.teacher,
+	location: (c: Course): string => c.location,
 	category: (c: Course): string => c.category_id,
 	term: (c: Course): string => c.term,
 	students: (c: Course): number => c.current_students,
@@ -62,6 +64,8 @@ const optionalColumns = [
 	"ID",
 	"Keep",
 	"Status",
+	"Lead teacher",
+	"Location",
 	"Category",
 	"Periods",
 	"Term",
@@ -398,6 +402,22 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 							sort={sort}
 							onSort={setSort}
 						/>
+						{!hiddenColumns.includes("Lead teacher") && (
+							<SortableHead
+								column="teacher"
+								label="Lead teacher"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Location") && (
+							<SortableHead
+								column="location"
+								label="Location"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
 						{!hiddenColumns.includes("Category") && (
 							<SortableHead
 								column="category"
@@ -522,6 +542,12 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								</TableCell>
 							)}
 							<TableCell>{course.name}</TableCell>
+							{!hiddenColumns.includes("Lead teacher") && (
+								<TableCell>{course.teacher || "—"}</TableCell>
+							)}
+							{!hiddenColumns.includes("Location") && (
+								<TableCell>{course.location || "—"}</TableCell>
+							)}
 							{!hiddenColumns.includes("Category") && (
 								<TableCell>{course.category_id}</TableCell>
 							)}
