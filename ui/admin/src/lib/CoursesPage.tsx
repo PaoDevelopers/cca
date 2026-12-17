@@ -1,3 +1,4 @@
+import { CategoryBadge, categoryColours } from "./CategoryBadge"
 import {
 	reviewStatuses,
 	updateCoursePlanning,
@@ -40,6 +41,8 @@ import { FilterBar } from "./FilterBar"
 import { ListIcon, PencilIcon, PlusIcon } from "./icons"
 import { SortableHead, sortRows, type Sort } from "./sorting"
 
+import { copyAddresses } from "./students"
+
 interface Props {
 	// The route's ?q=, owned by the shell so the box and the URL stay
 	// one value.
@@ -52,6 +55,8 @@ interface Props {
 const sortKeys = {
 	id: (c: Course): string => c.id,
 	name: (c: Course): string => c.name,
+	teacher: (c: Course): string => c.teacher,
+	location: (c: Course): string => c.location,
 	category: (c: Course): string => c.category_id,
 	term: (c: Course): string => c.term,
 	students: (c: Course): number => c.current_students,
@@ -62,6 +67,8 @@ const optionalColumns = [
 	"ID",
 	"Keep",
 	"Status",
+	"Lead teacher",
+	"Location",
 	"Category",
 	"Periods",
 	"Term",
@@ -183,6 +190,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					}),
 				)
 
+	const coloursByID = categoryColours(data.categories)
 	const shown = sortRows(filtered, sort, (c, key) => sortKeys[key](c))
 
 	// A course deleted elsewhere leaves a stale ID behind. Dropping
@@ -192,6 +200,11 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 	const liveSelected = selected.filter((id): boolean => liveIDs.has(id))
 	const selectedSet = new Set(liveSelected)
 
+	const teacherEmails = data.courses
+		.filter((c) => selectedSet.has(c.id))
+		.map((c) => c.teacher_email.trim())
+		.filter((address) => address !== "")
+	const missingEmails = liveSelected.length - teacherEmails.length
 	const allFilteredSelected =
 		filtered.length > 0 &&
 		filtered.every((c): boolean => selectedSet.has(c.id))
@@ -289,10 +302,29 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 						: `${String(filtered.length)} of ${String(data.courses.length)} courses shown`}
 				</p>
 				{liveSelected.length > 0 && (
-					<p className="flex items-center gap-2 text-foreground">
+					<p className="flex flex-wrap items-center gap-2 text-foreground">
 						{liveSelected.length}{" "}
 						{liveSelected.length === 1 ? "course" : "courses"}{" "}
 						selected.
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={
+								bulkUnavailable || teacherEmails.length === 0
+							}
+							onClick={() => {
+								void copyAddresses(
+									teacherEmails,
+									(err, fallback) =>
+										data.report(err, fallback),
+								)
+							}}
+						>
+							Copy lead teacher emails
+						</Button>
+						{missingEmails > 0 && (
+							<span>{missingEmails} without email</span>
+						)}
 						<ConfirmDelete
 							action="Delete"
 							target={`the ${String(liveSelected.length)} selected courses`}
@@ -349,7 +381,9 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 				</fieldset>
 			</details>
 
-			<Table>
+			{/* Tighter than other tables: every column on, the action
+			 * buttons still have to fit in a 1440px window. */}
+			<Table className="[&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-normal [&_th_button]:text-left">
 				<TableHeader>
 					<TableRow>
 						<TableHead scope="col" className="w-10">
@@ -398,6 +432,22 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 							sort={sort}
 							onSort={setSort}
 						/>
+						{!hiddenColumns.includes("Lead teacher") && (
+							<SortableHead
+								column="teacher"
+								label="Lead teacher"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
+						{!hiddenColumns.includes("Location") && (
+							<SortableHead
+								column="location"
+								label="Location"
+								sort={sort}
+								onSort={setSort}
+							/>
+						)}
 						{!hiddenColumns.includes("Category") && (
 							<SortableHead
 								column="category"
@@ -496,7 +546,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								<TableCell>
 									<NativeSelect
 										aria-label={`Status for ${course.name}`}
-										className="h-8"
+										className="h-8 min-w-max"
 										value={course.review_status}
 										onChange={(event): void => {
 											const status = event.currentTarget
@@ -522,8 +572,19 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								</TableCell>
 							)}
 							<TableCell>{course.name}</TableCell>
+							{!hiddenColumns.includes("Lead teacher") && (
+								<TableCell>{course.teacher || "—"}</TableCell>
+							)}
+							{!hiddenColumns.includes("Location") && (
+								<TableCell>{course.location || "—"}</TableCell>
+							)}
 							{!hiddenColumns.includes("Category") && (
-								<TableCell>{course.category_id}</TableCell>
+								<TableCell>
+									<CategoryBadge
+										id={course.category_id}
+										coloursByID={coloursByID}
+									/>
+								</TableCell>
 							)}
 							{!hiddenColumns.includes("Periods") && (
 								<TableCell

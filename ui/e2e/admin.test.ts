@@ -88,6 +88,69 @@ describe("admin", (): void => {
 		await page.getByText("Requirements met, by grade").waitFor()
 	})
 
+	it("combines the requirements selector with the student search", async (): Promise<void> => {
+		const page = await adminPage("#/students")
+		const selector = page.getByRole("combobox", { name: "Requirements" })
+		await selector.selectOption({ label: "Unsatisfied" })
+		await page.getByText("No students match your filter.").waitFor()
+		await page.locator("input[type=search]").fill("Alice")
+		await selector.selectOption({ label: "OK" })
+		await page.getByText("1 of 2 students shown").waitFor()
+		await page.getByText("Alice Example").waitFor()
+	})
+
+	// The home page's link puts the term in the filter box, and the
+	// selector beside it has to say what the list is narrowed to.
+	it("lists the students the home page counts as short", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(
+			"UPDATE grades SET min_distinct_categories = 1 WHERE id = 'Y9'",
+		)
+
+		try {
+			const page = await adminPage("#/")
+			await page.request.post("/admin/api/enrollments", {
+				data: {
+					course_id: "CH",
+					student_ids: [subjects.alice],
+					student_droppable: true,
+					counts_toward_budget: true,
+					accept: [],
+				},
+			})
+			await page.reload()
+			await page.getByRole("link", { name: /1 of 2 still short/ }).click()
+
+			const selector = page.getByRole("combobox", {
+				name: "Requirements",
+			})
+			const rows = page.locator("tbody tr")
+			await page.getByText("1 of 2 students shown").waitFor()
+			assert.match(await rows.innerText(), /Bob Example[^]*Unsatisfied/)
+			assert.equal(await selector.inputValue(), "Unsatisfied")
+
+			// The selector takes the term over rather than adding to it.
+			await selector.selectOption({ label: "OK" })
+			await page.getByText("Alice Example").waitFor()
+			assert.equal(await rows.count(), 1)
+			const box = page.locator("input[type=search]")
+			assert.equal(await box.inputValue(), "grade:Y9")
+
+			await selector.selectOption({ label: "Unsatisfied" })
+			await page.getByText("Bob Example").waitFor()
+			assert.equal(await rows.count(), 1)
+
+			await selector.selectOption({ label: "All" })
+			await page.getByText("2 students", { exact: true }).waitFor()
+		} finally {
+			stack.exec(`
+				DELETE FROM enrollments WHERE student_id = '${subjects.alice}';
+				UPDATE grades SET min_distinct_categories = 0 WHERE id = 'Y9';
+			`)
+		}
+	})
+
 	it("lists the seeded students", async (): Promise<void> => {
 		const page = await adminPage("#/students")
 		await page.getByText("Alice Example").waitFor()
@@ -126,19 +189,42 @@ describe("admin", (): void => {
 			`${subjects.alice}@stu.ykpaoschool.cn; ${subjects.bob}@stu.ykpaoschool.cn`,
 		)
 
+		await page.getByLabel("Select all filtered students").check()
+		await page.getByLabel("Select s1002").uncheck()
+		await page
+			.getByRole("button", { name: "Copy selected student emails" })
+			.click()
+		await page.getByText("Copied 1.").waitFor()
+		assert.equal(await clipboard(), `${subjects.alice}@stu.ykpaoschool.cn`)
+		await page.getByRole("button", { name: "Clear selection" }).click()
+
 		// The listed students, not every student: an administrator who
 		// has narrowed the table means the people in it.
 		await page.locator("input[type=search]").fill(`id:${subjects.bob}`)
 		await page.getByText("1 of 2 students shown").waitFor()
 		await copy.click()
-		await page.getByText("Copied 1.").waitFor()
-		assert.equal(await clipboard(), `${subjects.bob}@stu.ykpaoschool.cn`)
+		// Not the toast: the previous copy's "Copied 1." may still show.
+		await page.waitForFunction(
+			async (expected) =>
+				(await navigator.clipboard.readText()) === expected,
+			`${subjects.bob}@stu.ykpaoschool.cn`,
+		)
 
 		// Nothing listed is nothing to copy, rather than an empty
 		// clipboard silently replacing what was in it.
 		await page.locator("input[type=search]").fill("id:nobody")
 		await page.getByText("0 of 2 students shown").waitFor()
 		assert.equal(await copy.isDisabled(), true)
+		await page.goto("/admin/#/courses")
+		await page.getByLabel("Select all filtered courses").check()
+		await page.getByText("2 without email").waitFor()
+		await page
+			.getByRole("button", { name: "Copy lead teacher emails" })
+			.click()
+		await page.waitForFunction(
+			async () =>
+				(await navigator.clipboard.readText()) === "mel@example.org",
+		)
 	})
 
 	// Signing in as a student, which is three things at once and only
@@ -261,6 +347,67 @@ describe("admin", (): void => {
 
 		const box = page.locator('input[type="search"]').first()
 		assert.equal(await box.inputValue(), "grade:Y9")
+	})
+
+	it("sorts courses by lead teacher and location", async (): Promise<void> => {
+		const page = await adminPage("#/courses")
+		await page.getByText("Basketball").waitFor()
+
+		const sorted = async (
+			column: string,
+			direction: string,
+		): Promise<string> => {
+			await page.getByRole("button", { name: column }).click()
+			await page
+				.locator(`th[aria-sort=${direction}]`, { hasText: column })
+				.waitFor()
+			const names = await page
+				.getByRole("cell", { name: /^(Basketball|Baking|Chess)$/ })
+				.allInnerTexts()
+			return names.join()
+		}
+
+		// Kim, Mel, Ray; then Gym, Kitchen, S206.
+		assert.equal(
+			await sorted("Lead teacher", "ascending"),
+			"Baking,Basketball,Chess",
+		)
+		assert.equal(
+			await sorted("Lead teacher", "descending"),
+			"Chess,Basketball,Baking",
+		)
+		assert.equal(
+			await sorted("Location", "ascending"),
+			"Basketball,Baking,Chess",
+		)
+		assert.equal(
+			await sorted("Location", "descending"),
+			"Chess,Baking,Basketball",
+		)
+	})
+
+	it("remembers the chosen course columns across a reload", async (): Promise<void> => {
+		const page = await adminPage("#/courses")
+		const location = page.getByRole("columnheader", { name: "Location" })
+		await location.waitFor()
+
+		await page.getByText("Choose columns", { exact: true }).click()
+		await page.getByLabel("Location", { exact: true }).uncheck()
+		await location.waitFor({ state: "detached" })
+
+		await page.reload()
+		await page.getByText("Basketball").waitFor()
+		assert.equal(await location.count(), 0)
+		assert.equal(
+			await page
+				.getByRole("columnheader", { name: "Lead teacher" })
+				.count(),
+			1,
+		)
+
+		await page.getByText("Choose columns", { exact: true }).click()
+		await page.getByLabel("Location", { exact: true }).check()
+		await location.waitFor()
 	})
 
 	it("keeps list management above the results and reports their count", async (): Promise<void> => {
@@ -1218,6 +1365,18 @@ CH,${subjects.bob},true,true
 			await page.evaluate((): Promise<string> =>
 				navigator.clipboard.readText(),
 			),
+			`${subjects.alice}@stu.ykpaoschool.cn`,
+		)
+
+		// The clipboard already holds this address from the copy above.
+		await page.evaluate(() => navigator.clipboard.writeText("stale"))
+		await page.getByLabel("Select all filtered enrollments").check()
+		await page
+			.getByRole("button", { name: "Copy selected student emails" })
+			.click()
+		await page.waitForFunction(
+			async (expected) =>
+				(await navigator.clipboard.readText()) === expected,
 			`${subjects.alice}@stu.ykpaoschool.cn`,
 		)
 

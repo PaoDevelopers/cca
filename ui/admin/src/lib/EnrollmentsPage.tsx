@@ -603,7 +603,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 					/>
 
 					{liveSelected.length > 0 && (
-						<div className="flex items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+						<div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
 							<span>
 								{liveSelected.length}{" "}
 								{liveSelected.length === 1
@@ -611,6 +611,24 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 									: "enrollments"}{" "}
 								selected.
 							</span>
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={bulkUnavailable}
+								onClick={() => {
+									void copyStudentAddresses(
+										data.enrollments
+											.filter((e) =>
+												selectedSet.has(key(e)),
+											)
+											.map((e) => e.student_id),
+										(err, fallback) =>
+											data.report(err, fallback),
+									)
+								}}
+							>
+								Copy selected student emails
+							</Button>
 							<ConfirmDelete
 								action="Delete"
 								target={`the ${String(liveSelected.length)} selected enrollments`}

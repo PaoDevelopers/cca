@@ -4,3 +4,130 @@
 /* Scoped to this panel, as in the student panel's stylesheet. */
 @source ".";
 @source "../../common/src/components";
+
+/* Text in the primary colour takes its own token, so it can be darker
+ * than the fill: the green itself is only 2.6:1 on white. */
+@theme inline {
+	--text-color-primary: var(--primary-text);
+}
+
+/* This panel's own colours over the shared tokens. Every token is set
+ * here for both schemes, because these rules follow theme.css and a
+ * light value alone would also replace its dark one.
+ *
+ * Light is white panels, the side panel among them, on a pale grey
+ * page, with greys for hover and selection. Green is kept for what is
+ * active: #5cb531, the green of www.ykpaoschool.cn, and tints of it.
+ * --background is the white of the panels, which is what the shared
+ * components mean by it; the page itself is coloured below. */
+:root {
+	--background: #ffffff;
+	--foreground: #333333;
+	--card: #ffffff;
+	--card-foreground: #333333;
+	--popover: #ffffff;
+	--popover-foreground: #333333;
+	--primary: #5cb531;
+	--primary-foreground: #222222;
+	--primary-text: #36741a;
+	--secondary: #e8f3e1;
+	--secondary-foreground: #2f6616;
+	--muted: #ececec;
+	--muted-foreground: #666666;
+	--accent: #e6e6e6;
+	--accent-foreground: #333333;
+	--destructive: oklch(0.5433 0.174 29.6967);
+	--destructive-foreground: #ffffff;
+	--border: #e2e2e2;
+	--input: #e2e2e2;
+	--ring: #5cb531;
+}
+
+/* These have no background of their own and would show the page. */
+main details,
+main form,
+[data-slot="table-container"],
+[data-slot="input"],
+[data-slot="textarea"],
+[data-slot="native-select"] {
+	background-color: var(--background);
+}
+
+/* These are translucent and would take on the colour of the page or of
+ * a selected row, so they are mixed with the panel instead. */
+.bg-muted\/50 {
+	background-color: var(--muted);
+}
+
+.bg-destructive\/10 {
+	background-color: color-mix(
+		in srgb,
+		var(--destructive) 10%,
+		var(--background)
+	);
+}
+
+.bg-destructive\/15 {
+	background-color: color-mix(
+		in srgb,
+		var(--destructive) 15%,
+		var(--background)
+	);
+}
+
+@media (prefers-color-scheme: light) {
+	body {
+		background-color: #f5f5f5;
+	}
+}
+
+/* Dark has neutral panels too, on a page in a dark shade of the green.
+ * --background is again the colour of the panels. Text on the green
+ * itself is dark because white on it is only 2.6:1. */
+@media (prefers-color-scheme: dark) {
+	:root {
+		--background: #202120;
+		--foreground: #fefefe;
+		--card: #202120;
+		--card-foreground: #fefefe;
+		--popover: #363736;
+		--popover-foreground: #fefefe;
+		--primary: #5cb531;
+		--primary-foreground: #141115;
+		--primary-text: #5cb531;
+		--secondary: #363736;
+		--secondary-foreground: #fefefe;
+		--muted: #2c2d2c;
+		--muted-foreground: #b3b3b3;
+		--accent: #444544;
+		--accent-foreground: #fefefe;
+		--destructive: #ff8a80;
+		--destructive-foreground: #141115;
+		--border: rgb(179 179 179 / 22%);
+		--input: rgb(179 179 179 / 40%);
+		--ring: #5cb531;
+	}
+
+	body {
+		background-color: #0e130c;
+	}
+
+	/* The shared dark styles are translucent and would show the page. */
+	[data-slot="button"][data-variant="outline"] {
+		background-color: var(--background);
+	}
+
+	[data-slot="button"][data-variant="outline"]:hover {
+		background-color: var(--accent);
+	}
+
+	/* The shared hover lightens the button until its white label is
+	 * 2.7:1 on this red, so here it darkens instead. */
+	[data-slot="button"][data-variant="destructive"]:hover {
+		background-color: color-mix(
+			in srgb,
+			var(--destructive) 50%,
+			transparent
+		);
+	}
+}

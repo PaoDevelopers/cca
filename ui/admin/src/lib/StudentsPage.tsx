@@ -5,6 +5,7 @@ import {
 	type AdminStudent,
 } from "@common/adminApi"
 import { filterByCel, useCelParser, type FilterMode } from "@common/cel"
+import { RequirementsFilter } from "./RequirementsFilter"
 import { Button } from "@common/components/ui/button"
 import {
 	Table,
@@ -14,6 +15,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@common/components/ui/table"
+import { Checkbox } from "@common/components/ui/input"
 import { toast } from "@common/components/ui/toast"
 import { matchesFilter } from "@common/filter"
 import type { LegalSex } from "@common/types"
@@ -57,6 +59,9 @@ const columns: Array<{ key: SortKey; label: string }> = [
 	{ key: "requirements", label: "Requirements" },
 ]
 
+// The filter box's term for one of the Requirements selector's options.
+const requirementsTerm = /(?:^|\s)requirements:(ok|unsatisfied)(?=\s|$)/i
+
 export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
 
@@ -68,6 +73,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const [scheduleFor, setScheduleFor] = useState<string | null>(null)
 	const [mode, setMode] = useState<FilterMode>("simple")
 	useCelParser(mode)
+	const [requirements, setRequirements] = useState("")
 	// The student in the Sheet: "new" to add one, an id to edit, null
 	// when it is closed.
 	const [editing, setEditing] = useState<string | null>(null)
@@ -91,6 +97,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 		"periods",
 		"enrollments",
 	)
+	const [selected, setSelected] = useState<Set<string>>(new Set())
 	const [allRows, setAllRows] = useState(false)
 	useEffect((): void => {
 		if (ready) {
@@ -186,7 +193,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 				)
 			: { rows: data.students, error: null, unfiltered: false }
 
-	const filtered =
+	const matches =
 		mode === "cel"
 			? celResult.rows
 			: data.students.filter((s): boolean =>
@@ -198,6 +205,26 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 						requirements: { exact: requirementsText(s.id) },
 					}),
 				)
+
+	const filtered =
+		requirements === ""
+			? matches
+			: matches.filter((s) => requirementsText(s.id) === requirements)
+
+	// The home page links here with the term in the box, so the selector
+	// shows it, and takes it out of the box once another option is picked.
+	const typed =
+		mode === "simple"
+			? requirementsTerm.exec(filter)?.[1]?.toLowerCase()
+			: undefined
+	const typedRequirements =
+		["OK", "Unsatisfied"].find((o) => o.toLowerCase() === typed) ?? ""
+	const chooseRequirements = (next: string): void => {
+		setRequirements(next)
+		if (typed !== undefined) {
+			setFilter(filter.replace(requirementsTerm, "").trim())
+		}
+	}
 
 	const sortValue = (s: AdminStudent, key: SortKey): string | number => {
 		switch (key) {
@@ -218,6 +245,24 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 
 	const sorted = sortRows(filtered, sort, sortValue)
 	const shown = allRows ? sorted : sorted.slice(0, 50)
+
+	const selectedIDs = data.students
+		.filter((s) => selected.has(s.id))
+		.map((s) => s.id)
+	const bulkUnavailable = query !== filter || celResult.unfiltered
+	function select(ids: string[], checked: boolean): void {
+		setSelected((previous) => {
+			const next = new Set(previous)
+			for (const id of ids) {
+				if (checked) {
+					next.add(id)
+				} else {
+					next.delete(id)
+				}
+			}
+			return next
+		})
+	}
 
 	// The listed students, not every student: an administrator who has
 	// filtered to one grade means that grade.
@@ -258,16 +303,22 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 						type="button"
 						variant="outline"
 						size="sm"
-						disabled={filtered.length === 0}
+						disabled={filtered.length === 0 || bulkUnavailable}
 						onClick={(): void => {
 							void copyAddresses()
 						}}
 					>
-						Copy students’ email addresses
+						Copy students’ email addresses (filtered)
 					</Button>
 				}
 			/>
 			<FilterBar
+				extra={
+					<RequirementsFilter
+						value={requirements || typedRequirements}
+						onChange={chooseRequirements}
+					/>
+				}
 				query={filter}
 				onQuery={setFilter}
 				mode={mode}
@@ -301,9 +352,52 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 				celExample={'grade == "Y9" && !requirements_ok'}
 			/>
 
+			{selectedIDs.length > 0 && (
+				<div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+					<span>{selectedIDs.length} selected across filters</span>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={bulkUnavailable}
+						onClick={() => {
+							void copyStudentAddresses(
+								selectedIDs,
+								(err, fallback) => data.report(err, fallback),
+							)
+						}}
+					>
+						Copy selected student emails
+					</Button>
+					<Button
+						size="sm"
+						variant="ghost"
+						onClick={() => setSelected(new Set())}
+					>
+						Clear selection
+					</Button>
+				</div>
+			)}
 			<Table>
 				<TableHeader>
 					<TableRow className="hover:bg-transparent">
+						<TableHead scope="col">
+							<Checkbox
+								aria-label="Select all filtered students"
+								disabled={
+									bulkUnavailable || filtered.length === 0
+								}
+								checked={
+									filtered.length > 0 &&
+									filtered.every((s) => selected.has(s.id))
+								}
+								onChange={(event) =>
+									select(
+										filtered.map((s) => s.id),
+										event.currentTarget.checked,
+									)
+								}
+							/>
+						</TableHead>
 						{columns.map(({ key, label }) => (
 							<SortableHead
 								key={key}
@@ -320,7 +414,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 					{shown.length === 0 ? (
 						<TableRow>
 							<TableCell
-								colSpan={7}
+								colSpan={8}
 								className="text-muted-foreground"
 							>
 								{data.students.length === 0
@@ -333,6 +427,10 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 							<StudentRow
 								key={student.id}
 								student={student}
+								selected={selected.has(student.id)}
+								onselect={(checked) =>
+									select([student.id], checked)
+								}
 								busy={data.busy}
 								courses={data.courses}
 								enrollments={data.enrollments}
