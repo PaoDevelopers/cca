@@ -15,8 +15,9 @@
  * here for both schemes, because these rules follow theme.css and a
  * light value alone would also replace its dark one.
  *
- * Light is the palette of www.ykpaoschool.cn: green #5cb531, gold
- * #f1bb33 as a tint for highlights, and white panels on pale green.
+ * Light is white panels, the side panel among them, on a pale grey
+ * page, with greys for hover and selection. Green is kept for what is
+ * active: #5cb531, the green of www.ykpaoschool.cn, and tints of it.
  * --background is the white of the panels, which is what the shared
  * components mean by it; the page itself is coloured below. */
 :root {
@@ -29,16 +30,16 @@
 	--primary: #5cb531;
 	--primary-foreground: #222222;
 	--primary-text: #36741a;
-	--secondary: #c9e5b8;
+	--secondary: #e8f3e1;
 	--secondary-foreground: #2f6616;
-	--muted: #d9eecd;
+	--muted: #ececec;
 	--muted-foreground: #666666;
-	--accent: #fcf1d6;
+	--accent: #e6e6e6;
 	--accent-foreground: #333333;
 	--destructive: oklch(0.5433 0.174 29.6967);
 	--destructive-foreground: #ffffff;
-	--border: #dddddd;
-	--input: #dddddd;
+	--border: #e2e2e2;
+	--input: #e2e2e2;
 	--ring: #5cb531;
 }
 
@@ -52,8 +53,12 @@ main form,
 	background-color: var(--background);
 }
 
-/* Translucent red turns brown over the green of the page and of
- * selected rows, so both tints are mixed with the panel instead. */
+/* These are translucent and would take on the colour of the page or of
+ * a selected row, so they are mixed with the panel instead. */
+.bg-muted\/50 {
+	background-color: var(--muted);
+}
+
 .bg-destructive\/10 {
 	background-color: color-mix(
 		in srgb,
@@ -72,13 +77,13 @@ main form,
 
 @media (prefers-color-scheme: light) {
 	body {
-		background-color: #e6f5dc;
+		background-color: #f5f5f5;
 	}
 }
 
-/* Dark follows light: neutral panels on a page in a dark shade of the
- * green. --background is again the colour of the panels. Text on the
- * green itself is dark because white on it is only 2.6:1. */
+/* Dark has neutral panels too, on a page in a dark shade of the green.
+ * --background is again the colour of the panels. Text on the green
+ * itself is dark because white on it is only 2.6:1. */
 @media (prefers-color-scheme: dark) {
 	:root {
 		--background: #202120;
@@ -114,10 +119,6 @@ main form,
 
 	[data-slot="button"][data-variant="outline"]:hover {
 		background-color: var(--accent);
-	}
-
-	.bg-muted\/50 {
-		background-color: var(--muted);
 	}
 
 	/* The shared hover lightens the button until its white label is
