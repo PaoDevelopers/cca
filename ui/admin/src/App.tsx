@@ -102,7 +102,7 @@ function Shell(): ReactElement {
 	return (
 		<>
 			<div className="flex flex-1 flex-col md:flex-row">
-				<aside className="z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-[#5cb531]/30 px-4 py-3 md:sticky md:top-0 md:h-svh md:w-56 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-5 dark:bg-[#5cb531]/40">
+				<aside className="z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-[#5cb531]/30 px-4 py-3 md:sticky md:top-0 md:h-svh md:w-56 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-5 dark:bg-[#182016]">
 					<h1 className="text-lg font-semibold tracking-tight md:px-3 md:pb-3">
 						CCA Admin Panel
 					</h1>
@@ -121,7 +121,7 @@ function Shell(): ReactElement {
 								}
 								className={cn(
 									"rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:bg-background/50",
-									"aria-[current=page]:bg-background",
+									"aria-[current=page]:bg-background dark:hover:bg-[#222c1f] dark:aria-[current=page]:bg-[#2d3a29]",
 								)}
 							>
 								{label}

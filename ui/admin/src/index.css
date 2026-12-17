@@ -42,66 +42,82 @@
 	--ring: #5cb531;
 }
 
+/* These have no background of their own and would show the page. */
+main details,
+main form,
+[data-slot="table-container"],
+[data-slot="input"],
+[data-slot="textarea"],
+[data-slot="native-select"] {
+	background-color: var(--background);
+}
+
+/* Translucent red turns brown over the green of the page and of
+ * selected rows, so both tints are mixed with the panel instead. */
+.bg-destructive\/10 {
+	background-color: color-mix(
+		in srgb,
+		var(--destructive) 10%,
+		var(--background)
+	);
+}
+
+.bg-destructive\/15 {
+	background-color: color-mix(
+		in srgb,
+		var(--destructive) 15%,
+		var(--background)
+	);
+}
+
 @media (prefers-color-scheme: light) {
 	body {
 		background-color: #f2f8ee;
 	}
-
-	/* These have no background of their own and would show the page. */
-	main details,
-	main form,
-	[data-slot="table-container"],
-	[data-slot="input"],
-	[data-slot="textarea"],
-	[data-slot="native-select"] {
-		background-color: var(--background);
-	}
-
-	/* Translucent red turns brown over the green of the page and of
-	 * selected rows, so both tints are mixed with white instead. */
-	.bg-destructive\/10 {
-		background-color: color-mix(
-			in srgb,
-			var(--destructive) 10%,
-			white
-		);
-	}
-
-	.bg-destructive\/15 {
-		background-color: color-mix(
-			in srgb,
-			var(--destructive) 15%,
-			white
-		);
-	}
 }
 
-/* Built from five colours: green #5cb531, surfaces #141115 and #373438,
- * text #b3b3b3 and #fefefe. The card and muted surfaces are steps
- * between the two, and the borders are the grey made translucent. Text
- * on the green is dark because white on it is only 2.6:1. */
+/* Dark follows light: neutral panels on a page in a dark shade of the
+ * green. --background is again the colour of the panels. Text on the
+ * green itself is dark because white on it is only 2.6:1. */
 @media (prefers-color-scheme: dark) {
 	:root {
-		--background: #141115;
+		--background: #202120;
 		--foreground: #fefefe;
-		--card: #211e22;
+		--card: #202120;
 		--card-foreground: #fefefe;
-		--popover: #373438;
+		--popover: #363736;
 		--popover-foreground: #fefefe;
 		--primary: #5cb531;
 		--primary-foreground: #141115;
 		--primary-text: #5cb531;
-		--secondary: #373438;
+		--secondary: #363736;
 		--secondary-foreground: #fefefe;
-		--muted: #282529;
+		--muted: #2c2d2c;
 		--muted-foreground: #b3b3b3;
-		--accent: #373438;
+		--accent: #444544;
 		--accent-foreground: #fefefe;
 		--destructive: #ff8a80;
 		--destructive-foreground: #141115;
 		--border: rgb(179 179 179 / 22%);
 		--input: rgb(179 179 179 / 40%);
 		--ring: #5cb531;
+	}
+
+	body {
+		background-color: #0e130c;
+	}
+
+	/* The shared dark styles are translucent and would show the page. */
+	[data-slot="button"][data-variant="outline"] {
+		background-color: var(--background);
+	}
+
+	[data-slot="button"][data-variant="outline"]:hover {
+		background-color: var(--accent);
+	}
+
+	.bg-muted\/50 {
+		background-color: var(--muted);
 	}
 
 	/* The shared hover lightens the button until its white label is
