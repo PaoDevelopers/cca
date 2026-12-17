@@ -151,8 +151,12 @@ describe("admin", (): void => {
 		await page.locator("input[type=search]").fill(`id:${subjects.bob}`)
 		await page.getByText("1 of 2 students shown").waitFor()
 		await copy.click()
-		await page.getByText("Copied 1.").waitFor()
-		assert.equal(await clipboard(), `${subjects.bob}@stu.ykpaoschool.cn`)
+		// Not the toast: the previous copy's "Copied 1." may still show.
+		await page.waitForFunction(
+			async (expected) =>
+				(await navigator.clipboard.readText()) === expected,
+			`${subjects.bob}@stu.ykpaoschool.cn`,
+		)
 
 		// Nothing listed is nothing to copy, rather than an empty
 		// clipboard silently replacing what was in it.
@@ -1251,12 +1255,15 @@ CH,${subjects.bob},true,true
 			`${subjects.alice}@stu.ykpaoschool.cn`,
 		)
 
+		// The clipboard already holds this address from the copy above.
+		await page.evaluate(() => navigator.clipboard.writeText("stale"))
 		await page.getByLabel("Select all filtered enrollments").check()
 		await page
 			.getByRole("button", { name: "Copy selected student emails" })
 			.click()
-		assert.equal(
-			await page.evaluate(() => navigator.clipboard.readText()),
+		await page.waitForFunction(
+			async (expected) =>
+				(await navigator.clipboard.readText()) === expected,
 			`${subjects.alice}@stu.ykpaoschool.cn`,
 		)
 
