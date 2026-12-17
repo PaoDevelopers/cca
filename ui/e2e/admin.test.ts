@@ -88,6 +88,17 @@ describe("admin", (): void => {
 		await page.getByText("Requirements met, by grade").waitFor()
 	})
 
+	it("combines the requirements selector with the student search", async (): Promise<void> => {
+		const page = await adminPage("#/students")
+		const selector = page.getByRole("combobox", { name: "Requirements" })
+		await selector.selectOption({ label: "Unsatisfied" })
+		await page.getByText("No students match your filter.").waitFor()
+		await page.locator("input[type=search]").fill("Alice")
+		await selector.selectOption({ label: "OK" })
+		await page.getByText("1 of 2 students shown").waitFor()
+		await page.getByText("Alice Example").waitFor()
+	})
+
 	it("lists the seeded students", async (): Promise<void> => {
 		const page = await adminPage("#/students")
 		await page.getByText("Alice Example").waitFor()
