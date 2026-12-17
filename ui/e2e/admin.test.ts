@@ -126,6 +126,15 @@ describe("admin", (): void => {
 			`${subjects.alice}@stu.ykpaoschool.cn; ${subjects.bob}@stu.ykpaoschool.cn`,
 		)
 
+		await page.getByLabel("Select all filtered students").check()
+		await page.getByLabel("Select s1002").uncheck()
+		await page
+			.getByRole("button", { name: "Copy selected student emails" })
+			.click()
+		await page.getByText("Copied 1.").waitFor()
+		assert.equal(await clipboard(), `${subjects.alice}@stu.ykpaoschool.cn`)
+		await page.getByRole("button", { name: "Clear selection" }).click()
+
 		// The listed students, not every student: an administrator who
 		// has narrowed the table means the people in it.
 		await page.locator("input[type=search]").fill(`id:${subjects.bob}`)
@@ -139,6 +148,16 @@ describe("admin", (): void => {
 		await page.locator("input[type=search]").fill("id:nobody")
 		await page.getByText("0 of 2 students shown").waitFor()
 		assert.equal(await copy.isDisabled(), true)
+		await page.goto("/admin/#/courses")
+		await page.getByLabel("Select all filtered courses").check()
+		await page.getByText("2 without email").waitFor()
+		await page
+			.getByRole("button", { name: "Copy lead teacher emails" })
+			.click()
+		await page.waitForFunction(
+			async () =>
+				(await navigator.clipboard.readText()) === "mel@example.org",
+		)
 	})
 
 	// Signing in as a student, which is three things at once and only
@@ -1218,6 +1237,15 @@ CH,${subjects.bob},true,true
 			await page.evaluate((): Promise<string> =>
 				navigator.clipboard.readText(),
 			),
+			`${subjects.alice}@stu.ykpaoschool.cn`,
+		)
+
+		await page.getByLabel("Select all filtered enrollments").check()
+		await page
+			.getByRole("button", { name: "Copy selected student emails" })
+			.click()
+		assert.equal(
+			await page.evaluate(() => navigator.clipboard.readText()),
 			`${subjects.alice}@stu.ykpaoschool.cn`,
 		)
 

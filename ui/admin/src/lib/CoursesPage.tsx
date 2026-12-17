@@ -40,6 +40,8 @@ import { FilterBar } from "./FilterBar"
 import { ListIcon, PencilIcon, PlusIcon } from "./icons"
 import { SortableHead, sortRows, type Sort } from "./sorting"
 
+import { copyAddresses } from "./students"
+
 interface Props {
 	// The route's ?q=, owned by the shell so the box and the URL stay
 	// one value.
@@ -192,6 +194,11 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 	const liveSelected = selected.filter((id): boolean => liveIDs.has(id))
 	const selectedSet = new Set(liveSelected)
 
+	const teacherEmails = data.courses
+		.filter((c) => selectedSet.has(c.id))
+		.map((c) => c.teacher_email.trim())
+		.filter((address) => address !== "")
+	const missingEmails = liveSelected.length - teacherEmails.length
 	const allFilteredSelected =
 		filtered.length > 0 &&
 		filtered.every((c): boolean => selectedSet.has(c.id))
@@ -289,10 +296,29 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 						: `${String(filtered.length)} of ${String(data.courses.length)} courses shown`}
 				</p>
 				{liveSelected.length > 0 && (
-					<p className="flex items-center gap-2 text-foreground">
+					<p className="flex flex-wrap items-center gap-2 text-foreground">
 						{liveSelected.length}{" "}
 						{liveSelected.length === 1 ? "course" : "courses"}{" "}
 						selected.
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={
+								bulkUnavailable || teacherEmails.length === 0
+							}
+							onClick={() => {
+								void copyAddresses(
+									teacherEmails,
+									(err, fallback) =>
+										data.report(err, fallback),
+								)
+							}}
+						>
+							Copy lead teacher emails
+						</Button>
+						{missingEmails > 0 && (
+							<span>{missingEmails} without email</span>
+						)}
 						<ConfirmDelete
 							action="Delete"
 							target={`the ${String(liveSelected.length)} selected courses`}

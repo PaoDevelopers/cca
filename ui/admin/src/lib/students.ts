@@ -27,11 +27,18 @@ export function studentAddress(id: string): string {
 
 // Puts the students' addresses on the clipboard, once each, for pasting
 // into a mail's recipients.
-export async function copyStudentAddresses(
+export function copyStudentAddresses(
 	studentIDs: string[],
 	report: (err: unknown, fallback: string) => void,
 ): Promise<void> {
-	const addresses = [...new Set(studentIDs)].map(studentAddress)
+	return copyAddresses(studentIDs.map(studentAddress), report)
+}
+
+export async function copyAddresses(
+	recipients: string[],
+	report: (err: unknown, fallback: string) => void,
+): Promise<void> {
+	const addresses = [...new Set(recipients)]
 	try {
 		// Semicolons: Outlook splits recipients on them. It splits on
 		// commas only if that setting has been turned on, and it is

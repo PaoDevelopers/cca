@@ -1,5 +1,6 @@
 // One student's row, and their week under it when it is expanded.
 import type { AdminStudent } from "@common/adminApi"
+import { Checkbox } from "@common/components/ui/input"
 import { Badge } from "@common/components/ui/badge"
 import { Button } from "@common/components/ui/button"
 import { TableCell, TableRow } from "@common/components/ui/table"
@@ -10,6 +11,8 @@ import { ConfirmDelete } from "./ConfirmDelete"
 import { CalendarIcon, ListIcon, PencilIcon, SignInIcon } from "./icons"
 
 interface Props {
+	selected: boolean
+	onselect: (checked: boolean) => void
 	student: AdminStudent
 	budget: string
 	requirements: string
@@ -26,6 +29,8 @@ interface Props {
 
 function StudentRowImpl({
 	student,
+	selected,
+	onselect,
 	budget,
 	requirements,
 	busy,
@@ -40,7 +45,18 @@ function StudentRowImpl({
 }: Props): ReactElement {
 	return (
 		<>
-			<TableRow data-state={scheduleOpen ? "selected" : undefined}>
+			<TableRow
+				data-state={scheduleOpen || selected ? "selected" : undefined}
+			>
+				<TableCell>
+					<Checkbox
+						aria-label={`Select ${student.id}`}
+						checked={selected}
+						onChange={(event) =>
+							onselect(event.currentTarget.checked)
+						}
+					/>
+				</TableCell>
 				<th
 					scope="row"
 					className="px-3 py-2 text-left font-mono font-medium"
@@ -134,7 +150,7 @@ function StudentRowImpl({
 			</TableRow>
 			{scheduleOpen && (
 				<TableRow className="hover:bg-transparent">
-					<TableCell colSpan={7} className="bg-muted/30">
+					<TableCell colSpan={8} className="bg-muted/30">
 						<AdminSchedule
 							studentID={student.id}
 							periods={periods}
@@ -158,6 +174,7 @@ export const StudentRow = memo(
 	(a, b): boolean =>
 		!a.scheduleOpen &&
 		!b.scheduleOpen &&
+		a.selected === b.selected &&
 		a.student === b.student &&
 		a.budget === b.budget &&
 		a.requirements === b.requirements &&
