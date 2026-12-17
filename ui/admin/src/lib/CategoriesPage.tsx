@@ -1,3 +1,4 @@
+import { CategoryBadge, categoryColours } from "./CategoryBadge"
 import {
 	createCategory,
 	deleteCategory,
@@ -22,6 +23,7 @@ import { useAdminData } from "./data"
 
 export function CategoriesPage(): ReactElement {
 	const data = useAdminData()
+	const coloursByID = categoryColours(data.categories)
 	useEffect((): void => {
 		data.want("categories")
 	}, [data])
@@ -80,7 +82,10 @@ export function CategoriesPage(): ReactElement {
 										scope="row"
 										className="font-mono text-foreground"
 									>
-										{category.id}
+										<CategoryBadge
+											id={category.id}
+											coloursByID={coloursByID}
+										/>
 									</TableHead>
 									<TableCell>
 										{/*
