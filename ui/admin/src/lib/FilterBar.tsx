@@ -3,10 +3,11 @@
 import type { FilterMode } from "@common/cel"
 import { Button } from "@common/components/ui/button"
 import { Input, NativeSelect, Textarea } from "@common/components/ui/input"
-import type { ReactElement } from "react"
+import type { ReactElement, ReactNode } from "react"
 import { FilterHelp } from "./FilterHelp"
 
 interface Props {
+	extra?: ReactNode
 	placeholder?: string
 	query: string
 	onQuery: (query: string) => void
@@ -25,6 +26,7 @@ interface Props {
 }
 
 export function FilterBar({
+	extra,
 	query,
 	onQuery,
 	mode,
@@ -96,6 +98,7 @@ export function FilterBar({
 						<option value="cel">CEL</option>
 					</NativeSelect>
 				</label>
+				{extra}
 				<FilterHelp
 					mode={mode}
 					fields={mode === "cel" ? celFields : fields}

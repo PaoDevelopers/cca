@@ -5,6 +5,7 @@ import {
 	type AdminStudent,
 } from "@common/adminApi"
 import { filterByCel, useCelParser, type FilterMode } from "@common/cel"
+import { NativeSelect } from "@common/components/ui/input"
 import { Button } from "@common/components/ui/button"
 import {
 	Table,
@@ -68,6 +69,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const [scheduleFor, setScheduleFor] = useState<string | null>(null)
 	const [mode, setMode] = useState<FilterMode>("simple")
 	useCelParser(mode)
+	const [requirements, setRequirements] = useState("")
 	// The student in the Sheet: "new" to add one, an id to edit, null
 	// when it is closed.
 	const [editing, setEditing] = useState<string | null>(null)
@@ -186,7 +188,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 				)
 			: { rows: data.students, error: null, unfiltered: false }
 
-	const filtered =
+	const matches =
 		mode === "cel"
 			? celResult.rows
 			: data.students.filter((s): boolean =>
@@ -198,6 +200,11 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 						requirements: { exact: requirementsText(s.id) },
 					}),
 				)
+
+	const filtered =
+		requirements === ""
+			? matches
+			: matches.filter((s) => requirementsText(s.id) === requirements)
 
 	const sortValue = (s: AdminStudent, key: SortKey): string | number => {
 		switch (key) {
@@ -268,6 +275,21 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 				}
 			/>
 			<FilterBar
+				extra={
+					<label className="flex items-center gap-2 text-sm">
+						Requirements
+						<NativeSelect
+							value={requirements}
+							onChange={(event) =>
+								setRequirements(event.currentTarget.value)
+							}
+						>
+							<option value="">All</option>
+							<option>Unsatisfied</option>
+							<option>OK</option>
+						</NativeSelect>
+					</label>
+				}
 				query={filter}
 				onQuery={setFilter}
 				mode={mode}
