@@ -1222,11 +1222,11 @@ describe("admin", (): void => {
 		const locked = exported.replaceAll(",true,", ",false,")
 		assert.notEqual(locked, exported)
 		assert.equal(await reimport(locked), 204)
-		const after = (await (
+		const relocked = (await (
 			await page.request.get("/admin/api/enrollments")
 		).json()) as Array<{ student_id: string; student_droppable: boolean }>
 		assert.equal(
-			after.find((e): boolean => e.student_id === subjects.alice)
+			relocked.find((e): boolean => e.student_id === subjects.alice)
 				?.student_droppable,
 			false,
 			"the import did not lock the enrollment",
