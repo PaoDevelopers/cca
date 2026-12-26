@@ -1157,7 +1157,7 @@ describe("admin", (): void => {
 
 	// Export, edit in a spreadsheet, upload the file you were handed.
 	// That is how an administrator works, and it did not work: the
-	// export is the PowerSchool hand-off and the import wanted four
+	// export has ten columns and the import wanted four
 	// different columns, so the upload was refused on its header — and
 	// had it been accepted, an enrollment repeated once per period
 	// would have been placed once per period and collided with itself.
