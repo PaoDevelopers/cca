@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -109,6 +110,7 @@ func TestAdminAPIRejectsUnauthenticatedWithJSON(t *testing.T) {
 		{http.MethodGet, "/admin/api/categories"},
 		{http.MethodPost, "/admin/api/categories"},
 		{http.MethodGet, "/admin/api/enrollments/export"},
+		{http.MethodGet, "/admin/api/enrollments/export/powerschool"},
 		{http.MethodPost, "/admin/api/students/import"},
 		{http.MethodDelete, "/admin/api/data/students"},
 	} {
@@ -420,6 +422,55 @@ func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 
 	if len(groups) != 2 {
 		t.Fatalf("groups = %d, want 2", len(groups))
+	}
+}
+
+// A file sorted by student still places each course in one batch, and a
+// repeated enrollment is placed once, as first stated: twice is a
+// duplicate key that refuses the whole file.
+func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
+	t.Parallel()
+
+	groups, err := groupEnrollmentRows([][]string{
+		{"CH", "s1", "true", "false"},
+		{"BB", "s1", "true", "false"},
+		{"CH", "s2", "true", "false"},
+		{"CH", "s1", "false", "true"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []placement{
+		{courseID: "BB", studentIDs: []string{"s1"}, droppable: true, budgeted: false},
+		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: true, budgeted: false},
+	}
+	if !reflect.DeepEqual(groups, want) {
+		t.Errorf("groups = %+v, want %+v", groups, want)
+	}
+}
+
+// Earlier rows win the last seats, so a course's rows stay in file
+// order even when the policy changes and changes back.
+func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
+	t.Parallel()
+
+	groups, err := groupEnrollmentRows([][]string{
+		{"CH", "s1", "true", "false"},
+		{"CH", "s2", "false", "false"},
+		{"CH", "s3", "true", "false"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var order []string
+	for _, group := range groups {
+		order = append(order, group.studentIDs...)
+	}
+
+	if want := []string{"s1", "s2", "s3"}; !slices.Equal(order, want) {
+		t.Errorf("students are placed in the order %v, want %v", order, want)
 	}
 }
 

@@ -40,7 +40,7 @@ import {
 	type ReactElement,
 } from "react"
 import { ConfirmDelete } from "./ConfirmDelete"
-import { DataTools } from "./DataTools"
+import { DataTools, linkClass } from "./DataTools"
 import { useAdminData } from "./data"
 import { EnrollmentForm } from "./EnrollmentForm"
 import { EnrollmentImportDraft, row } from "./EnrollmentImportDraft"
@@ -461,6 +461,12 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 							>
 								Copy students’ email addresses
 							</Button>
+							<a
+								className={linkClass}
+								href="/admin/api/enrollments/export/powerschool"
+							>
+								Export for PowerSchool (XLSX)
+							</a>
 						</>
 					}
 				/>

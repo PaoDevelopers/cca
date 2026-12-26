@@ -106,7 +106,7 @@ func xlsxBytes(t *testing.T, sheets ...testXLSXSheet) []byte {
 	return buf.Bytes()
 }
 
-// The export is the PowerSchool hand-off and the import is four
+// The CSV export has ten columns and the import is four
 // columns, so the two do not match — which is fine until an
 // administrator does the obvious thing and uploads the file they were
 // handed. Both shapes are read; the wide one is reduced.
@@ -197,6 +197,18 @@ func TestAnUnrecognisedHeaderIsRefusedAgainstTheCanonicalShape(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "course_id") {
 		t.Errorf("the message does not name the expected column: %v", err)
+	}
+}
+
+// A near miss is described against the shape it nearly is.
+func TestAMisspeltHeaderIsDescribedAgainstItsOwnShape(t *testing.T) {
+	t.Parallel()
+
+	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
+		upload(t, "Student number,Section Number,Course ID\n1001,CH,SJCCA\n"),
+		enrollmentImportColumns, enrollmentExportColumns, powerSchoolColumns)
+	if !errors.Is(err, errWrongColumn) || !strings.Contains(err.Error(), `expected "Student Number"`) {
+		t.Errorf("error = %v, want one expecting Student Number", err)
 	}
 }
 
@@ -351,6 +363,33 @@ func TestXLSXImportPadsTrailingEmptyCells(t *testing.T) {
 
 	if rows[0][0] != "CH" || rows[0][1] != "Chess" || !allCellsEmpty(rows[0][2:]) {
 		t.Errorf("padded row = %v", rows[0])
+	}
+}
+
+// Dropping a blank row would renumber every row under it, and errors
+// would name rows with nothing wrong in them.
+func TestXLSXImportNamesABlankRowAndIgnoresTrailingOnes(t *testing.T) {
+	t.Parallel()
+
+	alice := []string{"s1001", "Alice", "Y9", "F"}
+	blank := []string{"", " ", "", ""}
+
+	read := func(rows ...[]string) ([][]string, error) {
+		got, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
+			uploadFile(t, "students.xlsx", xlsxBytes(t, testXLSXSheet{
+				name: "Roster", rows: append([][]string{studentImportColumns}, rows...),
+			})), studentImportColumns)
+
+		return got, err
+	}
+
+	if _, err := read(alice, blank, []string{}, alice); !errors.Is(err, errBadCell) ||
+		!strings.Contains(err.Error(), "row 3") {
+		t.Errorf("error = %v, want one naming row 3", err)
+	}
+
+	if rows, err := read(alice, blank, blank); err != nil || len(rows) != 1 {
+		t.Errorf("rows = %v (%v), want one row and no error", rows, err)
 	}
 }
 

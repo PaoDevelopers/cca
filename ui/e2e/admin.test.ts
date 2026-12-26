@@ -1157,7 +1157,7 @@ describe("admin", (): void => {
 
 	// Export, edit in a spreadsheet, upload the file you were handed.
 	// That is how an administrator works, and it did not work: the
-	// export is the PowerSchool hand-off and the import wanted four
+	// export has ten columns and the import wanted four
 	// different columns, so the upload was refused on its header — and
 	// had it been accepted, an enrollment repeated once per period
 	// would have been placed once per period and collided with itself.
@@ -1224,6 +1224,97 @@ describe("admin", (): void => {
 		await page.request.delete("/admin/api/enrollments", {
 			data: { course_id: "CH", student_ids: [subjects.alice] },
 		})
+	})
+
+	// PowerSchool's file names a student and a course and no policy, so
+	// uploading it back must leave the policies alone.
+	it("exports for PowerSchool and re-imports that file", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(`
+			INSERT INTO course_periods (course_id, period_id) VALUES ('CH', 'WED3');
+			INSERT INTO courses (id, name, description, max_students, invite_only,
+				teacher, teacher_email, location, term, cost, category_id)
+			VALUES ('2VSWIM', 'Swimming', '', 10, FALSE, '', '', '', 'Year', '', 'SPORT');
+			INSERT INTO students (id, name, grade_id, legal_sex)
+			VALUES ('test.teacher', 'Test Teacher', 'Y9', 'X');
+			INSERT INTO enrollments (student_id, course_id, student_droppable,
+				counts_toward_budget) VALUES
+				('${subjects.alice}', 'CH', TRUE, FALSE),
+				('${subjects.alice}', '2VSWIM', FALSE, TRUE),
+				('test.teacher', 'CH', FALSE, FALSE);
+		`)
+
+		try {
+			const page = await adminPage("#/enrollments")
+			await page.getByText("Data tools", { exact: true }).click()
+			const downloading = page.waitForEvent("download")
+			await page
+				.getByRole("link", { name: "Export for PowerSchool (XLSX)" })
+				.click()
+			const download = await downloading
+			assert.equal(
+				download.suggestedFilename(),
+				"powerschool_enrollments.xlsx",
+			)
+			const buffer = readFileSync(await download.path())
+
+			const reimport = async (): Promise<void> => {
+				const sent = await page.request.post(
+					"/admin/api/enrollments/import",
+					{
+						multipart: {
+							spreadsheet: {
+								name: "powerschool_enrollments.xlsx",
+								mimeType:
+									"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+								buffer,
+							},
+						},
+					},
+				)
+				assert.equal(sent.status(), 204, await sent.text())
+			}
+			const held = async (): Promise<string[]> =>
+				(
+					(await (
+						await page.request.get("/admin/api/enrollments")
+					).json()) as Array<{
+						student_id: string
+						course_id: string
+						student_droppable: boolean
+						counts_toward_budget: boolean
+					}>
+				)
+					.map(
+						(e): string =>
+							`${e.student_id}:${e.course_id}:${String(e.student_droppable)}:${String(e.counts_toward_budget)}`,
+					)
+					.sort()
+
+			await reimport()
+			assert.deepEqual(await held(), [
+				`${subjects.alice}:2VSWIM:false:true`,
+				`${subjects.alice}:CH:true:false`,
+				"test.teacher:CH:false:false",
+			])
+
+			// Gone from CCA, they come back droppable; the staff test
+			// account was never in the file.
+			stack.exec("DELETE FROM enrollments")
+			await reimport()
+			assert.deepEqual(await held(), [
+				`${subjects.alice}:2VSWIM:true:false`,
+				`${subjects.alice}:CH:true:false`,
+			])
+		} finally {
+			stack.exec(`
+				DELETE FROM enrollments;
+				DELETE FROM students WHERE id = 'test.teacher';
+				DELETE FROM courses WHERE id = '2VSWIM';
+				DELETE FROM course_periods WHERE course_id = 'CH' AND period_id = 'WED3';
+			`)
+		}
 	})
 
 	// A clean file goes straight in; a file with conflicts opens a

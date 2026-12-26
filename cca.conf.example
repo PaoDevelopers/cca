@@ -42,6 +42,11 @@ oidc {
 	jwks https://login.microsoftonline.com/CHANGE-ME-tenant-id/discovery/keys
 }
 
+powerschool {
+	# The Course ID on every row of the PowerSchool enrollment export.
+	course_id SJCCA
+}
+
 # Who may enter the administrator area: the localpart of each
 # administrator's school email, or the full address to bind an entry to
 # one of the two school domains. At least one entry is required.

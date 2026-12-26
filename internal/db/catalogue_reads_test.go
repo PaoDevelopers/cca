@@ -12,7 +12,7 @@ import (
 // The two whole-catalogue reads the application layer adds on top of
 // the per-enrollment ones: student_course_violations, which judges
 // every candidate course for one student in a single call, and
-// v_export_enrollments, the flat PowerSchool hand-off.
+// v_export_enrollments, the flat read behind the CSV export.
 
 // courseViolations runs the batched read and returns, per course, its
 // sorted violation codes. Courses with no violations appear with an

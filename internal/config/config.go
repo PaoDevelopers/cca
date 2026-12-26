@@ -46,6 +46,10 @@ type Config struct {
 		Authorize string `scfgs:"authorize"`
 		JWKS      string `scfgs:"jwks"`
 	} `scfgs:"oidc"`
+	PowerSchool struct {
+		// The Course ID PowerSchool files every CCA section under.
+		CourseID string `scfgs:"course_id"`
+	} `scfgs:"powerschool"`
 	Admins map[string]struct{} `scfgs:"admins"`
 }
 
@@ -128,6 +132,7 @@ func (c Config) validate() error {
 		{"oidc.client", c.OIDC.Client},
 		{"oidc.authorize", c.OIDC.Authorize},
 		{"oidc.jwks", c.OIDC.JWKS},
+		{"powerschool.course_id", c.PowerSchool.CourseID},
 	}
 	for _, field := range required {
 		if field.value == "" {

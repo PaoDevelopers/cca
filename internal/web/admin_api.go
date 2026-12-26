@@ -112,6 +112,7 @@ func (app *Server) registerAdminAPI(mux *http.ServeMux, routes *apiRoutes) {
 	handle("POST /admin/api/students/import", "handleAdmStudentsImport", app.handleAdmStudentsImport)
 	handle("POST /admin/api/enrollments/import", "handleAdmEnrollmentsImport", app.handleAdmEnrollmentsImport)
 	handle("GET /admin/api/enrollments/export", "handleAdmEnrollmentsExport", app.handleAdmEnrollmentsExport)
+	handle("GET /admin/api/enrollments/export/powerschool", "handleAdmEnrollmentsExportPowerSchool", app.handleAdmEnrollmentsExportPowerSchool)
 	handle("GET /admin/api/students/export", "handleAdmStudentsExport", app.handleAdmStudentsExport)
 	handle("GET /admin/api/courses/export", "handleAdmCoursesExport", app.handleAdmCoursesExport)
 

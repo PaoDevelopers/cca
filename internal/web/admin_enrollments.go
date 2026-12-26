@@ -16,15 +16,15 @@ import (
 // The enrollment spreadsheet, in and out.
 //
 // These are the one pair that does not match, and deliberately so. Out
-// it is the PowerSchool hand-off, so it carries names and terms nobody
+// it is for a person to read, so it carries names and terms nobody
 // imports and repeats an enrollment once per period the course meets
-// in — that is the shape the other system wants. In, only four columns
-// decide anything.
+// in. In, only four columns decide anything. The PowerSchool hand-off
+// is a third shape; see powerschool.go.
 //
 // An administrator has no reason to know that. They export, edit in a
 // spreadsheet, and upload the file they were handed, so the import
-// accepts either shape and reduces the wide one: the columns it does
-// not need are dropped, and the repeated rows for one enrollment
+// accepts any of the shapes and reduces the wide one: the columns it
+// does not need are dropped, and the repeated rows for one enrollment
 // collapse back into the one enrollment they describe.
 //
 //nolint:gochecknoglobals
@@ -97,10 +97,11 @@ type placement struct {
 	budgeted   bool
 }
 
-// groupEnrollmentRows collects consecutive rows sharing a course and
-// policy. Order within a course is preserved, because placement is an
-// ordered batch: students compete for the same seats and earlier rows
-// win when a course fills mid-batch.
+// groupEnrollmentRows gathers each course's rows, wherever they sit in
+// the file, into runs sharing a policy. Order within a course is
+// preserved, because placement is an ordered batch: students compete
+// for the same seats and earlier rows win when a course fills
+// mid-batch. A row repeating an enrollment is skipped.
 //
 // Groups are then sorted by course id. Each place_enrollments call
 // locks its own course, so a transaction making several of them takes
@@ -108,6 +109,9 @@ type placement struct {
 // such transaction is what stops two concurrent imports deadlocking.
 func groupEnrollmentRows(rows [][]string) ([]placement, error) {
 	var groups []placement
+
+	seen := make(map[importSeat]struct{}, len(rows))
+	latest := make(map[string]int)
 
 	for i, row := range rows {
 		droppable, err := parseBoolCell(row[2])
@@ -120,13 +124,21 @@ func groupEnrollmentRows(rows [][]string) ([]placement, error) {
 			return nil, rowError(i, "counts_toward_budget: "+err.Error())
 		}
 
-		last := len(groups) - 1
-		if last >= 0 && groups[last].courseID == row[0] &&
-			groups[last].droppable == droppable && groups[last].budgeted == budgeted {
+		seat := importSeat{CourseID: row[0], StudentID: row[1]}
+		if _, repeat := seen[seat]; repeat {
+			continue
+		}
+
+		seen[seat] = struct{}{}
+
+		last, started := latest[row[0]]
+		if started && groups[last].droppable == droppable && groups[last].budgeted == budgeted {
 			groups[last].studentIDs = append(groups[last].studentIDs, row[1])
 
 			continue
 		}
+
+		latest[row[0]] = len(groups)
 
 		groups = append(groups, placement{
 			courseID:   row[0],
@@ -365,15 +377,27 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	}
 
 	rows, shape, err := readSpreadsheetUploadAny(w, r,
-		enrollmentImportColumns, enrollmentExportColumns)
+		enrollmentImportColumns, enrollmentExportColumns, powerSchoolColumns)
 	if err != nil {
 		app.spreadsheetUploadError(r, w, err, slog.String("admin_username", aui.Username))
 
 		return
 	}
 
-	if shape == 1 {
+	statesPolicy := true
+
+	switch shape {
+	case 1:
 		rows = reduceExportRows(rows)
+	case 2:
+		statesPolicy = false
+
+		rows, err = powerSchoolImportRows(rows, app.config.PowerSchool.CourseID)
+		if err != nil {
+			app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
+
+			return
+		}
 	}
 
 	check := r.MultipartForm.Value["check"] != nil
@@ -508,7 +532,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	// and is left alone, or it exists with a different policy and the
 	// file's policy is applied. The last is the file stating the
 	// arrangement it wants, exactly as the course and roster imports
-	// do; nothing is silently overwritten that the file did not name.
+	// do; nothing is silently overwritten that the file did not name. A
+	// PowerSchool file states no policy, so it never does the last.
 	//
 	// A held file places nothing, so it has nothing to compare.
 	var existing []db.VEnrollment
@@ -540,8 +565,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 			switch {
 			case !already:
 				fresh = append(fresh, id)
-			case held.StudentDroppable != group.droppable ||
-				held.CountsTowardBudget != group.budgeted:
+			case statesPolicy && (held.StudentDroppable != group.droppable ||
+				held.CountsTowardBudget != group.budgeted):
 				repolicy = append(repolicy, id)
 			}
 		}
