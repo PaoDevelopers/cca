@@ -8,7 +8,10 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/PaoDevelopers/cca/internal/db"
 )
@@ -17,8 +20,10 @@ import (
 //
 // Out it is for a person to read, carrying student names, grades,
 // course names, terms and one row per period the course meets in. In,
-// only course_id, student_id and (optionally) policy decide anything —
-// blank policy defaults to Pre-coded in SQL. The export shape and
+// only course_id, student_id and (optionally) student_droppable and
+// policy decide anything — blank policy defaults to Pre-coded in SQL,
+// and a file without student_droppable places droppable rows and leaves
+// the lock on existing ones alone. The export shape and
 // PowerSchool's XLSX layout (powerschool.go) are both accepted on the
 // way back in so export, edit, re-import round-trips cleanly.
 //
@@ -26,6 +31,7 @@ import (
 var enrollmentImportColumns = []string{
 	"course_id",
 	"student_id",
+	"student_droppable",
 	"policy",
 }
 
@@ -35,7 +41,7 @@ var enrollmentImportColumns = []string{
 var enrollmentExportColumns = []string{
 	"student_id", "student_name", "grade", "legal_sex",
 	"course_id", "course_name", "term", "period",
-	"policy",
+	"student_droppable", "policy",
 }
 
 // A minimal pre-coded upload without a policy column; every row
@@ -47,8 +53,18 @@ var enrollmentImportColumnsMinimal = []string{
 	"student_id",
 }
 
-// Earlier 4-column uploads with the retired boolean columns remain
-// accepted and land as Pre-coded in SQL.
+// A file that labels its rows but says nothing of the lock.
+//
+//nolint:gochecknoglobals
+var enrollmentImportColumnsNoLock = []string{
+	"course_id",
+	"student_id",
+	"policy",
+}
+
+// Earlier uploads remain accepted: student_droppable is honoured, the
+// retired counts_toward_budget is ignored, and new rows land as
+// Pre-coded in SQL.
 //
 //nolint:gochecknoglobals
 var enrollmentImportColumnsLegacy = []string{
@@ -63,6 +79,7 @@ const (
 	enrollmentShapePowerSchool
 	enrollmentShapeMinimal
 	enrollmentShapeLegacy
+	enrollmentShapeNoLock
 )
 
 func (app *Server) handleAdmEnrollmentsExport(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
@@ -96,6 +113,7 @@ func (app *Server) handleAdmEnrollmentsExport(w http.ResponseWriter, r *http.Req
 			row.CourseName,
 			row.Term,
 			row.PeriodID,
+			strconv.FormatBool(row.StudentDroppable),
 			string(row.Policy),
 		})
 	}
@@ -109,6 +127,7 @@ func (app *Server) handleAdmEnrollmentsExport(w http.ResponseWriter, r *http.Req
 type enrollmentRow struct {
 	courseID  string
 	studentID string
+	droppable bool
 	policy    db.EnrollmentPolicy
 }
 
@@ -119,6 +138,7 @@ type enrollmentRow struct {
 type placement struct {
 	courseID   string
 	studentIDs []string
+	droppable  bool
 	policy     db.EnrollmentPolicy
 }
 
@@ -132,7 +152,7 @@ func parseEnrollmentRows(ctx context.Context, q *db.Queries, rows [][]string) ([
 
 	raw := make([]string, len(rows))
 	for i, row := range rows {
-		raw[i] = row[2]
+		raw[i] = row[3]
 	}
 
 	parsed, err := q.ParseEnrollmentPolicies(ctx, raw)
@@ -146,9 +166,15 @@ func parseEnrollmentRows(ctx context.Context, q *db.Queries, rows [][]string) ([
 			return nil, rowError(i, "policy: must be Pre-coded, Own pick, or Admin added")
 		}
 
+		droppable, err := parseBoolCell(row[2])
+		if err != nil {
+			return nil, rowError(i, "student_droppable: "+err.Error())
+		}
+
 		out[i] = enrollmentRow{
 			courseID:  row[0],
 			studentID: row[1],
+			droppable: droppable,
 			policy:    db.EnrollmentPolicy(parsed[i]),
 		}
 	}
@@ -181,7 +207,7 @@ func groupEnrollmentRows(rows []enrollmentRow) []placement {
 		seen[seat] = struct{}{}
 
 		last, started := latest[row.courseID]
-		if started && groups[last].policy == row.policy {
+		if started && groups[last].droppable == row.droppable && groups[last].policy == row.policy {
 			groups[last].studentIDs = append(groups[last].studentIDs, row.studentID)
 
 			continue
@@ -192,6 +218,7 @@ func groupEnrollmentRows(rows []enrollmentRow) []placement {
 		groups = append(groups, placement{
 			courseID:   row.courseID,
 			studentIDs: []string{row.studentID},
+			droppable:  row.droppable,
 			policy:     row.policy,
 		})
 	}
@@ -210,8 +237,8 @@ func groupEnrollmentRows(rows []enrollmentRow) []placement {
 	return groups
 }
 
-// reduceExportRows turns the export's nine columns into the import's
-// three, collapsing the rows that describe one enrollment.
+// reduceExportRows turns the export's ten columns into the import's
+// four, collapsing the rows that describe one enrollment.
 //
 // The export repeats an enrollment once per period its course meets
 // in, and emits one row with an empty period for a course with none,
@@ -228,7 +255,8 @@ func reduceExportRows(rows [][]string) [][]string {
 	const (
 		studentID = 0
 		courseID  = 4
-		policy    = 8
+		droppable = 8
+		policy    = 9
 	)
 
 	type pair struct{ course, student string }
@@ -247,6 +275,7 @@ func reduceExportRows(rows [][]string) [][]string {
 		out = append(out, []string{
 			row[courseID],
 			row[studentID],
+			row[droppable],
 			row[policy],
 		})
 	}
@@ -254,13 +283,23 @@ func reduceExportRows(rows [][]string) [][]string {
 	return out
 }
 
-// reduceToDefaultPolicy normalises a shape without a policy column
-// (or a legacy boolean shape) to [course_id, student_id, ""]; SQL maps
-// "" to Pre-coded.
-func reduceToDefaultPolicy(rows [][]string) [][]string {
+// fillImportRows normalises a shape that leaves out student_droppable
+// or policy to the import's four columns: unstated is droppable, and a
+// blank policy, which SQL maps to Pre-coded.
+func fillImportRows(rows [][]string, shape int) [][]string {
 	out := make([][]string, len(rows))
+
 	for i, row := range rows {
-		out[i] = []string{row[0], row[1], ""}
+		droppable, policy := "true", ""
+
+		switch shape {
+		case enrollmentShapeLegacy:
+			droppable = row[2]
+		case enrollmentShapeNoLock:
+			policy = row[2]
+		}
+
+		out[i] = []string{row[0], row[1], droppable, policy}
 	}
 
 	return out
@@ -350,6 +389,7 @@ func setAside(rows []enrollmentRow, later []string) db.InsertPendingEnrollmentsP
 
 		out.CourseIds = append(out.CourseIds, row.courseID)
 		out.StudentIds = append(out.StudentIds, row.studentID)
+		out.Droppable = append(out.Droppable, row.droppable)
 		out.Policies = append(out.Policies, string(row.policy))
 	}
 
@@ -420,20 +460,23 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 
 	rawRows, shape, err := readSpreadsheetUploadAny(w, r,
 		enrollmentImportColumns, enrollmentExportColumns, powerSchoolColumns,
-		enrollmentImportColumnsMinimal, enrollmentImportColumnsLegacy)
+		enrollmentImportColumnsMinimal, enrollmentImportColumnsLegacy,
+		enrollmentImportColumnsNoLock)
 	if err != nil {
 		app.spreadsheetUploadError(r, w, err, slog.String("admin_username", aui.Username))
 
 		return
 	}
 
-	statesPolicy := true
+	// What the file says about enrollments that already exist: only
+	// what it states is changed on them.
+	statesPolicy, statesLock := true, true
 
 	switch shape {
 	case enrollmentShapeExport:
 		rawRows = reduceExportRows(rawRows)
 	case enrollmentShapePowerSchool:
-		statesPolicy = false
+		statesPolicy, statesLock = false, false
 
 		rawRows, err = powerSchoolImportRows(rawRows, app.config.PowerSchool.CourseID)
 		if err != nil {
@@ -441,9 +484,10 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 
 			return
 		}
-	case enrollmentShapeMinimal, enrollmentShapeLegacy:
-		statesPolicy = false
-		rawRows = reduceToDefaultPolicy(rawRows)
+	case enrollmentShapeMinimal, enrollmentShapeLegacy, enrollmentShapeNoLock:
+		statesPolicy = shape == enrollmentShapeNoLock
+		statesLock = shape == enrollmentShapeLegacy
+		rawRows = fillImportRows(rawRows, shape)
 	}
 
 	check := r.MultipartForm.Value["check"] != nil
@@ -603,7 +647,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 				if _, ok := raiseCapacitySet[group.courseID+":"+id]; ok {
 					raiseStudents = append(raiseStudents, id)
 				}
-			case statesPolicy && held.Policy != group.policy:
+			case statesPolicy && held.Policy != group.policy,
+				statesLock && held.StudentDroppable != group.droppable:
 				repolicy = append(repolicy, id)
 			}
 		}
@@ -613,14 +658,14 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 				raisedAny = true
 			}
 
-			policy := group.policy
 			if err := write(group.courseID, func(accept []string) error {
 				return qtx.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
 					PCourseID:              group.courseID,
 					PStudentIds:            fresh,
-					PPolicy:                db.NullEnrollmentPolicy{EnrollmentPolicy: policy, Valid: true},
+					PPolicy:                db.NullEnrollmentPolicy{EnrollmentPolicy: group.policy, Valid: true},
 					PAccept:                accept,
 					PRaiseCapacityStudents: raiseStudents,
+					PStudentDroppable:      pgtype.Bool{Bool: group.droppable, Valid: true},
 				})
 			}); err != nil {
 				app.apiDBError(r, w, err,
@@ -631,13 +676,14 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 			}
 		}
 
-		// Relabelling changes no rule's input, so it never needs an
-		// accept list.
+		// Neither the label nor the lock is any rule's input, so this
+		// never needs an accept list.
 		if len(repolicy) > 0 {
 			if err := qtx.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
-				PCourseID:   group.courseID,
-				PStudentIds: repolicy,
-				PPolicy:     group.policy,
+				PCourseID:         group.courseID,
+				PStudentIds:       repolicy,
+				PPolicy:           db.NullEnrollmentPolicy{EnrollmentPolicy: group.policy, Valid: statesPolicy},
+				PStudentDroppable: pgtype.Bool{Bool: group.droppable, Valid: statesLock},
 			}); err != nil {
 				app.apiDBError(r, w, err,
 					slog.String("admin_username", aui.Username),

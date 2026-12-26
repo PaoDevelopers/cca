@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -16,10 +18,10 @@ import (
 // The three operations differ in exactly what they can break:
 //
 //	place    every negotiable rule, per student
-//	policy   the budget rule, per student, and only when charging
+//	policy   nothing; the label and the lock are no rule's input
 //	remove   nothing; removal is monotone
 //
-// so the first two take an accept list and the third does not. None of
+// so only the first takes an accept list. None of
 // them opens a transaction here: each database function locks its
 // course, then its students, in the one global order, so concurrent
 // administrators queue rather than deadlock.
@@ -88,6 +90,10 @@ type placementInput struct {
 	StudentIDs []string             `json:"student_ids"`
 	Policy     *db.EnrollmentPolicy `json:"policy"`
 
+	// Omitted, a new enrollment is droppable and an existing one keeps
+	// what it has.
+	StudentDroppable *bool `json:"student_droppable"`
+
 	Accept        []string `json:"accept"`
 	RaiseCapacity bool     `json:"raise_capacity"`
 }
@@ -98,6 +104,14 @@ func nullEnrollmentPolicy(p *db.EnrollmentPolicy) db.NullEnrollmentPolicy {
 	}
 
 	return db.NullEnrollmentPolicy{EnrollmentPolicy: *p, Valid: true}
+}
+
+func nullBool(b *bool) pgtype.Bool {
+	if b == nil {
+		return pgtype.Bool{Bool: false, Valid: false}
+	}
+
+	return pgtype.Bool{Bool: *b, Valid: true}
 }
 
 func (in placementInput) validate() string {
@@ -119,7 +133,7 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 	in, err := decodeBody[placementInput](w, r)
 	if err != nil {
 		app.apiBadRequest(r, w,
-			`expected {"course_id": "...", "student_ids": [...], "policy": "Admin added"}`, err)
+			`expected {"course_id": "...", "student_ids": [...], "policy": "Admin added", "student_droppable": bool}`, err)
 
 		return
 	}
@@ -145,6 +159,7 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 		PPolicy:                nullEnrollmentPolicy(in.Policy),
 		PAccept:                in.Accept,
 		PRaiseCapacityStudents: raiseStudents,
+		PStudentDroppable:      nullBool(in.StudentDroppable),
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
 
@@ -156,6 +171,7 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 		slog.String("course_id", in.CourseID),
 		slog.Any("student_ids", in.StudentIDs),
 		slog.Any("policy", in.Policy),
+		slog.Any("student_droppable", in.StudentDroppable),
 		slog.Bool("raise_capacity", in.RaiseCapacity),
 		slog.Int("accepted", len(in.Accept)))
 	app.wsHub.BroadcastToStudentsAndAdmins(in.StudentIDs, WSMessage("invalidate_enrollments"))
@@ -169,7 +185,8 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Re-label existing enrollments without disturbing their seats.
+// Re-label, lock or unlock existing enrollments without disturbing
+// their seats.
 func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
 	ctx, cancel := writeCtx(r.Context())
 	defer cancel()
@@ -177,7 +194,7 @@ func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, 
 	in, err := decodeBody[placementInput](w, r)
 	if err != nil {
 		app.apiBadRequest(r, w,
-			`expected {"course_id": "...", "student_ids": [...], "policy": "Pre-coded"}`, err)
+			`expected {"course_id": "...", "student_ids": [...], "policy": "Pre-coded", "student_droppable": bool}`, err)
 
 		return
 	}
@@ -188,16 +205,17 @@ func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
-	if in.Policy == nil {
-		app.apiBadRequest(r, w, "policy must not be empty", nil)
+	if in.Policy == nil && in.StudentDroppable == nil {
+		app.apiBadRequest(r, w, "policy or student_droppable must be given", nil)
 
 		return
 	}
 
 	if err := app.queries.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
-		PCourseID:   in.CourseID,
-		PStudentIds: in.StudentIDs,
-		PPolicy:     *in.Policy,
+		PCourseID:         in.CourseID,
+		PStudentIds:       in.StudentIDs,
+		PPolicy:           nullEnrollmentPolicy(in.Policy),
+		PStudentDroppable: nullBool(in.StudentDroppable),
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
 
@@ -208,7 +226,8 @@ func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, 
 		slog.String("admin_username", aui.Username),
 		slog.String("course_id", in.CourseID),
 		slog.Any("student_ids", in.StudentIDs),
-		slog.String("policy", string(*in.Policy)))
+		slog.Any("policy", in.Policy),
+		slog.Any("student_droppable", in.StudentDroppable))
 	app.wsHub.BroadcastToStudentsAndAdmins(in.StudentIDs, WSMessage("invalidate_enrollments"))
 	w.WriteHeader(http.StatusNoContent)
 }

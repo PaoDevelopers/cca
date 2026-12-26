@@ -38,10 +38,11 @@ const (
 	codeInternal         = "internal"
 
 	// Gates. Absolute, never negotiable, and distinct from each
-	// other because each has a different remedy: wait, or ask an
-	// administrator.
+	// other because each has a different remedy: wait, ask an
+	// administrator, or ask an administrator to release you.
 	codeWindowClosed = "window_closed"
 	codeInviteOnly   = "invite_only"
+	codeNotDroppable = "not_droppable"
 
 	// Negotiable, and the batch counterpart of a bad request.
 	codeViolations = "violations"
@@ -391,6 +392,16 @@ func dbErrorDetail(err error, deleting bool) (status int, detail apiErrorDetail,
 		detail.Code = codeInviteOnly
 		detail.Message = "This activity is invitation only. Ask the CCA " +
 			"office if you think you should be in it."
+
+		return http.StatusForbidden, detail, true
+
+	case "YKG03":
+		// An administrator placed them and did not leave the door
+		// open. Ordinary and expected — a student can click Drop on
+		// such a row — so it must not be an internal error.
+		detail.Code = codeNotDroppable
+		detail.Message = "This activity was arranged for you, so it " +
+			"cannot be dropped here. Ask the CCA office."
 
 		return http.StatusForbidden, detail, true
 

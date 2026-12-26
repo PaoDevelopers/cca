@@ -122,9 +122,8 @@ func TestSelfEnrollAndDrop(t *testing.T) {
 		t.Fatalf("self_drop must delete the row: %v", got)
 	}
 
-	// Students may drop Pre-coded and Admin added enrollments too while
-	// their window is open, refunding their budget; the window gate
-	// still binds drops.
+	// The label does not decide who may drop: Pre-coded and Admin added
+	// go like any other unless locked. The window gate still binds.
 	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, policy)
 		VALUES ('s1', 'SWIM', 'Pre-coded'), ('s1', 'ARTTUE', 'Admin added'),
 			('s3', 'ARTMON', 'Own pick')`)
@@ -138,6 +137,16 @@ func TestSelfEnrollAndDrop(t *testing.T) {
 	}
 
 	expectState(t, selfDrop(q, "s3", "ARTMON"), "YKG01")
+
+	// A locked row refuses whatever its label, and stays.
+	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, student_droppable, policy)
+		VALUES ('s1', 'SWIM', FALSE, 'Pre-coded'), ('s1', 'ARTTUE', FALSE, 'Admin added')`)
+	expectState(t, selfDrop(q, "s1", "SWIM"), "YKG03")
+	expectState(t, selfDrop(q, "s1", "ARTTUE"), "YKG03")
+
+	if got := enrolledCourses(t, q, "s1"); len(got) != 2 {
+		t.Fatalf("a refused drop must keep the row: %v", got)
+	}
 }
 
 func TestSelfSwap(t *testing.T) {
@@ -187,6 +196,10 @@ func TestSelfSwap(t *testing.T) {
 		WHERE student_id = 's1' AND course_id = 'SWIM' AND policy = 'Own pick'`); n != 1 {
 		t.Fatalf("swap must write the new enrollment as Own pick")
 	}
+
+	exec(t, pool, `UPDATE enrollments SET student_droppable = FALSE
+		WHERE student_id = 's1' AND course_id = 'SWIM'`)
+	expectState(t, swap("s1", []string{"SWIM"}, "ARTMON"), "YKG03")
 }
 
 func TestPlaceAndRemoveEnrollments(t *testing.T) {

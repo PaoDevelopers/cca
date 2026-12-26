@@ -321,6 +321,7 @@ export async function fetchEnrollments(): Promise<AdminEnrollment[]> {
 export interface PendingEnrollment {
 	student_id: StudentID
 	course_id: EntityID
+	student_droppable: boolean
 	policy: EnrollmentPolicy
 	// The uploaded file it came from; each file is its own draft.
 	source: string
@@ -342,6 +343,7 @@ export function placeEnrollments(
 	courseID: EntityID,
 	studentIDs: StudentID[],
 	policy: EnrollmentPolicy,
+	studentDroppable: boolean,
 	accept: string[] = [],
 	raiseCapacity = false,
 ): Promise<void> {
@@ -349,6 +351,7 @@ export function placeEnrollments(
 		course_id: courseID,
 		student_ids: studentIDs,
 		policy,
+		student_droppable: studentDroppable,
 		accept,
 		raise_capacity: raiseCapacity,
 	})
@@ -490,9 +493,10 @@ export function discardPendingEnrollments(source: string): Promise<void> {
 // own name: the server reads the format from the file name.
 export function pendingAsFile(pending: PendingEnrollment[]): File {
 	const lines = [
-		"course_id,student_id,policy\n",
+		"course_id,student_id,student_droppable,policy\n",
 		...pending.map(
-			(p): string => `${p.course_id},${p.student_id},${p.policy}\n`,
+			(p): string =>
+				`${p.course_id},${p.student_id},${String(p.student_droppable)},${p.policy}\n`,
 		),
 	]
 	return new File([lines.join("")], "draft.csv", {

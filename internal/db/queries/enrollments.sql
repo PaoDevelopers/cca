@@ -1,9 +1,11 @@
 -- name: GetEnrollments :many
 SELECT * FROM v_enrollments ORDER BY student_id, course_id;
 
--- Students do not see enrollment policy labels.
+-- Students do not see enrollment policy labels, only whether they may
+-- drop the enrollment.
 -- name: GetEnrollmentsByStudent :many
-SELECT student_id, student_name, grade_id, course_id, course_name
+SELECT student_id, student_name, grade_id, course_id, course_name,
+	student_droppable
 FROM v_enrollments
 WHERE student_id = $1
 ORDER BY course_id;
@@ -22,7 +24,8 @@ SELECT self_drop($1, $2);
 SELECT self_swap($1, $2, $3);
 
 -- name: PlaceEnrollments :exec
-SELECT place_enrollments($1, $2, sqlc.narg(p_policy), $4, $5);
+SELECT place_enrollments($1, $2, sqlc.narg(p_policy), $4, $5,
+	sqlc.narg(p_student_droppable));
 
 -- name: RemoveEnrollments :exec
 SELECT remove_enrollments($1, $2);
@@ -36,12 +39,13 @@ FROM student_course_violations($1);
 -- name: GetEnrollmentsExport :many
 SELECT student_id, student_name, grade_id, legal_sex,
 	course_id, course_name, term, COALESCE(period_id, '')::TEXT AS period_id,
-	policy
+	student_droppable, policy
 FROM v_export_enrollments
 ORDER BY student_id, course_id, period_sort_order NULLS FIRST, period_id;
 
 -- name: SetEnrollmentPolicy :exec
-SELECT set_enrollment_policy($1, $2, $3);
+SELECT set_enrollment_policy($1, $2, sqlc.narg(p_policy),
+	sqlc.narg(p_student_droppable));
 
 -- Parses policy cells of an import spreadsheet in the file's order;
 -- blank defaults to 'Pre-coded' and unknown text comes back ''.
@@ -54,7 +58,7 @@ ORDER BY u.ord;
 -- seats not taken: one enrolled since, by the student or by hand, is
 -- settled, and resuming it would overwrite that enrollment's policy.
 -- name: GetPendingEnrollments :many
-SELECT student_id, course_id, policy, source
+SELECT student_id, course_id, student_droppable, policy, source
 FROM pending_enrollments p
 WHERE NOT EXISTS (SELECT 1 FROM enrollments e
 	WHERE e.student_id = p.student_id AND e.course_id = p.course_id)
@@ -83,17 +87,18 @@ WHERE p.course_id = u.course_id AND p.student_id = u.student_id
 -- to set it aside, not when a file was merely closed (only_source).
 -- name: InsertPendingEnrollments :execrows
 INSERT INTO pending_enrollments
-	(course_id, student_id, policy, source, position)
-SELECT u.course_id, u.student_id, u.policy::enrollment_policy,
+	(course_id, student_id, student_droppable, policy, source, position)
+SELECT u.course_id, u.student_id, u.droppable, u.policy::enrollment_policy,
 	sqlc.arg(source)::TEXT, u.position
 FROM unnest(sqlc.arg(course_ids)::TEXT[], sqlc.arg(student_ids)::TEXT[],
-	sqlc.arg(policies)::TEXT[])
-	WITH ORDINALITY AS u (course_id, student_id, policy, position)
+	sqlc.arg(droppable)::BOOLEAN[], sqlc.arg(policies)::TEXT[])
+	WITH ORDINALITY AS u (course_id, student_id, droppable, policy, position)
 WHERE EXISTS (SELECT 1 FROM students s WHERE s.id = u.student_id)
 	AND EXISTS (SELECT 1 FROM courses c WHERE c.id = u.course_id)
 	AND NOT EXISTS (SELECT 1 FROM enrollments e
 		WHERE e.student_id = u.student_id AND e.course_id = u.course_id)
 ON CONFLICT (student_id, course_id) DO UPDATE SET
+	student_droppable = excluded.student_droppable,
 	policy = excluded.policy,
 	source = excluded.source,
 	position = excluded.position

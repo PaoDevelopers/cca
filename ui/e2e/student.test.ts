@@ -583,6 +583,43 @@ describe("student", (): void => {
 		}
 	})
 
+	// The other direction. A swap has to drop what it clashes with,
+	// and a placement an administrator fixed is not the student's to
+	// drop — the server answers YKG03 and nothing is swapped. Offering
+	// the button spends a click to be told no.
+	it("does not offer a swap that would have to drop a fixed placement", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+
+		stack.exec(
+			`INSERT INTO enrollments
+				(student_id, course_id, student_droppable, policy)
+			VALUES ('s1001', 'BB', FALSE, 'Admin added')`,
+		)
+
+		try {
+			const page = await studentPage()
+			await openAvailable(page)
+
+			const baking = page.locator("article.card", { hasText: "Baking" })
+			await baking
+				.getByText(/Clashes with Basketball \(BB\) in MON1/)
+				.waitFor()
+
+			assert.equal(
+				await baking
+					.getByRole("button", {
+						name: /Swap in\b.*\bBaking clashes with/,
+					})
+					.count(),
+				0,
+				"a swap was offered that would have to drop a fixed placement",
+			)
+		} finally {
+			stack.exec("DELETE FROM enrollments WHERE student_id = 's1001'")
+		}
+	})
+
 	// Students may drop or swap out a Pre-coded enrollment while their
 	// window is open, and policy labels are never exposed to them.
 	it("lets students swap a Pre-coded enrollment and hides policy labels", async (): Promise<void> => {

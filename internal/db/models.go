@@ -178,9 +178,10 @@ type CoursePeriod struct {
 }
 
 type Enrollment struct {
-	StudentID string           `json:"student_id"`
-	CourseID  string           `json:"course_id"`
-	Policy    EnrollmentPolicy `json:"policy"`
+	StudentID        string           `json:"student_id"`
+	CourseID         string           `json:"course_id"`
+	StudentDroppable bool             `json:"student_droppable"`
+	Policy           EnrollmentPolicy `json:"policy"`
 }
 
 type Grade struct {
@@ -205,11 +206,12 @@ type GradeRequirementGroupCategory struct {
 }
 
 type PendingEnrollment struct {
-	StudentID string           `json:"student_id"`
-	CourseID  string           `json:"course_id"`
-	Policy    EnrollmentPolicy `json:"policy"`
-	Source    string           `json:"source"`
-	Position  int32            `json:"position"`
+	StudentID        string           `json:"student_id"`
+	CourseID         string           `json:"course_id"`
+	StudentDroppable bool             `json:"student_droppable"`
+	Policy           EnrollmentPolicy `json:"policy"`
+	Source           string           `json:"source"`
+	Position         int32            `json:"position"`
 }
 
 type Period struct {
@@ -249,25 +251,27 @@ type VCourse struct {
 }
 
 type VEnrollment struct {
-	StudentID   string           `json:"student_id"`
-	StudentName string           `json:"student_name"`
-	GradeID     string           `json:"grade_id"`
-	CourseID    string           `json:"course_id"`
-	CourseName  string           `json:"course_name"`
-	Policy      EnrollmentPolicy `json:"policy"`
+	StudentID        string           `json:"student_id"`
+	StudentName      string           `json:"student_name"`
+	GradeID          string           `json:"grade_id"`
+	CourseID         string           `json:"course_id"`
+	CourseName       string           `json:"course_name"`
+	StudentDroppable bool             `json:"student_droppable"`
+	Policy           EnrollmentPolicy `json:"policy"`
 }
 
 type VExportEnrollment struct {
-	StudentID       string           `json:"student_id"`
-	StudentName     string           `json:"student_name"`
-	GradeID         string           `json:"grade_id"`
-	LegalSex        LegalSex         `json:"legal_sex"`
-	CourseID        string           `json:"course_id"`
-	CourseName      string           `json:"course_name"`
-	Term            string           `json:"term"`
-	PeriodID        interface{}      `json:"period_id"`
-	PeriodSortOrder pgtype.Int8      `json:"period_sort_order"`
-	Policy          EnrollmentPolicy `json:"policy"`
+	StudentID        string           `json:"student_id"`
+	StudentName      string           `json:"student_name"`
+	GradeID          string           `json:"grade_id"`
+	LegalSex         LegalSex         `json:"legal_sex"`
+	CourseID         string           `json:"course_id"`
+	CourseName       string           `json:"course_name"`
+	Term             string           `json:"term"`
+	PeriodID         interface{}      `json:"period_id"`
+	PeriodSortOrder  pgtype.Int8      `json:"period_sort_order"`
+	StudentDroppable bool             `json:"student_droppable"`
+	Policy           EnrollmentPolicy `json:"policy"`
 }
 
 type VGrade struct {

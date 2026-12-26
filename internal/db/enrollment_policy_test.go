@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -15,7 +17,7 @@ func setSwimPolicy(q *db.Queries, students []string, policy db.EnrollmentPolicy)
 	if err := q.SetEnrollmentPolicy(context.Background(), db.SetEnrollmentPolicyParams{
 		PCourseID:   "SWIM",
 		PStudentIds: students,
-		PPolicy:     policy,
+		PPolicy:     db.NullEnrollmentPolicy{EnrollmentPolicy: policy, Valid: true},
 	}); err != nil {
 		return fmt.Errorf("set_enrollment_policy: %w", err)
 	}
@@ -54,6 +56,43 @@ func TestSetEnrollmentPolicyRelabelsWithoutMovingSeats(t *testing.T) {
 	// The seat was never released and stays droppable by the student.
 	if err := selfDrop(q, "s1", "SWIM"); err != nil {
 		t.Fatalf("student must still be able to drop after relabelling: %v", err)
+	}
+}
+
+// The label and the lock move independently: whichever is left out
+// stays as it was.
+func TestSetEnrollmentPolicyKeepsWhatItIsNotGiven(t *testing.T) {
+	t.Parallel()
+	pool, q := fresh(t)
+	seedWrites(t, pool)
+
+	ctx := context.Background()
+	if err := q.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
+		PCourseID:         "SWIM",
+		PStudentIds:       []string{"s1"},
+		PPolicy:           db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyPreCoded, Valid: true},
+		PStudentDroppable: pgtype.Bool{Bool: false, Valid: true},
+	}); err != nil {
+		t.Fatalf("place: %v", err)
+	}
+
+	if err := setSwimPolicy(q, []string{"s1"}, db.EnrollmentPolicyAdminadded); err != nil {
+		t.Fatalf("relabel: %v", err)
+	}
+
+	expectState(t, selfDrop(q, "s1", "SWIM"), "YKG03")
+
+	if err := q.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
+		PCourseID:         "SWIM",
+		PStudentIds:       []string{"s1"},
+		PStudentDroppable: pgtype.Bool{Bool: true, Valid: true},
+	}); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+
+	if n := count(t, pool, `SELECT count(*) FROM enrollments
+		WHERE student_id = 's1' AND policy = 'Admin added' AND student_droppable`); n != 1 {
+		t.Fatalf("unlocking must keep the label, matching rows = %d", n)
 	}
 }
 

@@ -394,7 +394,7 @@ END;
 -- The student path's judgement of taking p_course_id
 -- while giving up p_old_course_ids (empty for a plain enroll):
 -- invite-only (YKG02), the window (YKG01),
--- the rows given up must exist (P0002),
+-- the rows given up must exist (P0002) and be droppable (YKG03),
 -- then no violations are tolerated (YKV01), students accepting nothing.
 -- Read-only, so self_enroll and self_swap run it twice:
 -- first without locks, so that a refusal, which writes nothing,
@@ -437,9 +437,17 @@ BEGIN
 	WHERE NOT EXISTS (SELECT 1
 		FROM enrollments e
 		WHERE e.student_id = p_student_id
-			AND e.course_id = u)
+			AND e.course_id = u
+			AND e.student_droppable)
 	LIMIT 1;
 	IF v_bad IS NOT NULL THEN
+		IF EXISTS (SELECT 1 FROM enrollments e
+			WHERE e.student_id = p_student_id AND e.course_id = v_bad)
+		THEN
+			RAISE EXCEPTION 'enrollment of % in % is not droppable',
+				p_student_id, v_bad
+				USING ERRCODE = 'YKG03';
+		END IF;
 		RAISE EXCEPTION 'no enrollment of % in %', p_student_id, v_bad
 			USING ERRCODE = 'P0002';
 	END IF;
@@ -489,9 +497,9 @@ END;
 $$;
 
 -- A student drops their own enrollment.
--- Gates: window open (YKG01); the row must exist (P0002).
--- Students may drop any of their enrollments regardless of policy,
--- returning the course's periods to their budget.
+-- Gates: window open (YKG01);
+-- the row must exist (P0002) and be student_droppable
+-- (YKG03: not droppable).
 CREATE FUNCTION self_drop(
 	p_student_id localpart,
 	p_course_id entity_id
@@ -500,7 +508,7 @@ RETURNS void
 LANGUAGE plpgsql
 AS $$
 DECLARE
-	v_deleted BIGINT;
+	v_droppable BOOLEAN;
 BEGIN
 	PERFORM lock_courses(ARRAY[p_course_id]);
 	PERFORM lock_students(ARRAY[p_student_id]);
@@ -515,14 +523,22 @@ BEGIN
 			USING ERRCODE = 'YKG01';
 	END IF;
 
-	DELETE FROM enrollments
-	WHERE student_id = p_student_id AND course_id = p_course_id;
-	GET DIAGNOSTICS v_deleted = ROW_COUNT;
-	IF v_deleted = 0 THEN
+	SELECT e.student_droppable INTO v_droppable
+	FROM enrollments e
+	WHERE e.student_id = p_student_id AND e.course_id = p_course_id;
+	IF NOT FOUND THEN
 		RAISE EXCEPTION 'no enrollment of % in %',
 			p_student_id, p_course_id
 			USING ERRCODE = 'P0002';
 	END IF;
+	IF NOT v_droppable THEN
+		RAISE EXCEPTION 'enrollment of % in % is not droppable',
+			p_student_id, p_course_id
+			USING ERRCODE = 'YKG03';
+	END IF;
+
+	DELETE FROM enrollments
+	WHERE student_id = p_student_id AND course_id = p_course_id;
 END;
 $$;
 
@@ -562,8 +578,8 @@ END;
 $$;
 
 -- An administrator places a set of students into one course.
--- No gates; p_policy applies uniformly to the batch (defaulting to
--- 'Admin added' when omitted).
+-- No gates; p_policy and p_student_droppable apply uniformly to the
+-- batch (defaulting to 'Admin added' and droppable when omitted).
 -- Students are walked in the caller's order,
 -- each judged against the world as it stands,
 -- including rows inserted for earlier elements,
@@ -583,7 +599,8 @@ CREATE FUNCTION place_enrollments(
 	p_student_ids TEXT[],
 	p_policy enrollment_policy,
 	p_accept TEXT[],
-	p_raise_capacity_students TEXT[] DEFAULT '{}'
+	p_raise_capacity_students TEXT[] DEFAULT '{}',
+	p_student_droppable BOOLEAN DEFAULT TRUE
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -616,8 +633,11 @@ BEGIN
 
 		v_unaccepted := v_unaccepted || unaccepted_violations(
 			v_student, p_course_id, '{}', p_accept);
-		INSERT INTO enrollments (student_id, course_id, policy)
-		VALUES (v_student, p_course_id, COALESCE(p_policy, 'Admin added'));
+		INSERT INTO enrollments
+			(student_id, course_id, student_droppable, policy)
+		VALUES (v_student, p_course_id,
+			COALESCE(p_student_droppable, TRUE),
+			COALESCE(p_policy, 'Admin added'));
 	END LOOP;
 
 	PERFORM raise_unaccepted(v_unaccepted);
@@ -658,11 +678,11 @@ END;
 $$;
 
 -- An administrator changes the policy label of enrollments that already
--- exist, in one course, without disturbing the seats.
+-- exist, or whether students may drop them, in one course, without
+-- disturbing the seats. NULL leaves that one as it is.
 --
--- All three policy labels charge the budget, count toward requirements
--- and remain droppable by students, so relabelling is no rule's input
--- and takes no accept list.
+-- Every enrollment charges the budget and counts toward requirements,
+-- so neither is any rule's input and there is no accept list.
 --
 -- Every named enrollment must already exist (P0002). This is not an
 -- upsert: placing and re-policying are different intentions, and
@@ -670,7 +690,8 @@ $$;
 CREATE FUNCTION set_enrollment_policy(
 	p_course_id entity_id,
 	p_student_ids TEXT[],
-	p_policy enrollment_policy
+	p_policy enrollment_policy,
+	p_student_droppable BOOLEAN DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -697,9 +718,9 @@ BEGIN
 	END IF;
 
 	UPDATE enrollments e
-	SET policy = p_policy
+	SET policy = COALESCE(p_policy, e.policy),
+		student_droppable = COALESCE(p_student_droppable, e.student_droppable)
 	WHERE e.course_id = p_course_id
-		AND e.student_id = ANY (p_student_ids)
-		AND e.policy IS DISTINCT FROM p_policy;
+		AND e.student_id = ANY (p_student_ids);
 END;
 $$;

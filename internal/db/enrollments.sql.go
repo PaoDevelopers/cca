@@ -107,7 +107,7 @@ func (q *Queries) EnrollmentViolations(ctx context.Context, arg EnrollmentViolat
 }
 
 const getEnrollments = `-- name: GetEnrollments :many
-SELECT student_id, student_name, grade_id, course_id, course_name, policy FROM v_enrollments ORDER BY student_id, course_id
+SELECT student_id, student_name, grade_id, course_id, course_name, student_droppable, policy FROM v_enrollments ORDER BY student_id, course_id
 `
 
 func (q *Queries) GetEnrollments(ctx context.Context) ([]VEnrollment, error) {
@@ -125,6 +125,7 @@ func (q *Queries) GetEnrollments(ctx context.Context) ([]VEnrollment, error) {
 			&i.GradeID,
 			&i.CourseID,
 			&i.CourseName,
+			&i.StudentDroppable,
 			&i.Policy,
 		); err != nil {
 			return nil, err
@@ -138,21 +139,24 @@ func (q *Queries) GetEnrollments(ctx context.Context) ([]VEnrollment, error) {
 }
 
 const getEnrollmentsByStudent = `-- name: GetEnrollmentsByStudent :many
-SELECT student_id, student_name, grade_id, course_id, course_name
+SELECT student_id, student_name, grade_id, course_id, course_name,
+	student_droppable
 FROM v_enrollments
 WHERE student_id = $1
 ORDER BY course_id
 `
 
 type GetEnrollmentsByStudentRow struct {
-	StudentID   string `json:"student_id"`
-	StudentName string `json:"student_name"`
-	GradeID     string `json:"grade_id"`
-	CourseID    string `json:"course_id"`
-	CourseName  string `json:"course_name"`
+	StudentID        string `json:"student_id"`
+	StudentName      string `json:"student_name"`
+	GradeID          string `json:"grade_id"`
+	CourseID         string `json:"course_id"`
+	CourseName       string `json:"course_name"`
+	StudentDroppable bool   `json:"student_droppable"`
 }
 
-// Students do not see enrollment policy labels.
+// Students do not see enrollment policy labels, only whether they may
+// drop the enrollment.
 func (q *Queries) GetEnrollmentsByStudent(ctx context.Context, studentID string) ([]GetEnrollmentsByStudentRow, error) {
 	rows, err := q.db.Query(ctx, getEnrollmentsByStudent, studentID)
 	if err != nil {
@@ -168,6 +172,7 @@ func (q *Queries) GetEnrollmentsByStudent(ctx context.Context, studentID string)
 			&i.GradeID,
 			&i.CourseID,
 			&i.CourseName,
+			&i.StudentDroppable,
 		); err != nil {
 			return nil, err
 		}
@@ -182,21 +187,22 @@ func (q *Queries) GetEnrollmentsByStudent(ctx context.Context, studentID string)
 const getEnrollmentsExport = `-- name: GetEnrollmentsExport :many
 SELECT student_id, student_name, grade_id, legal_sex,
 	course_id, course_name, term, COALESCE(period_id, '')::TEXT AS period_id,
-	policy
+	student_droppable, policy
 FROM v_export_enrollments
 ORDER BY student_id, course_id, period_sort_order NULLS FIRST, period_id
 `
 
 type GetEnrollmentsExportRow struct {
-	StudentID   string           `json:"student_id"`
-	StudentName string           `json:"student_name"`
-	GradeID     string           `json:"grade_id"`
-	LegalSex    LegalSex         `json:"legal_sex"`
-	CourseID    string           `json:"course_id"`
-	CourseName  string           `json:"course_name"`
-	Term        string           `json:"term"`
-	PeriodID    string           `json:"period_id"`
-	Policy      EnrollmentPolicy `json:"policy"`
+	StudentID        string           `json:"student_id"`
+	StudentName      string           `json:"student_name"`
+	GradeID          string           `json:"grade_id"`
+	LegalSex         LegalSex         `json:"legal_sex"`
+	CourseID         string           `json:"course_id"`
+	CourseName       string           `json:"course_name"`
+	Term             string           `json:"term"`
+	PeriodID         string           `json:"period_id"`
+	StudentDroppable bool             `json:"student_droppable"`
+	Policy           EnrollmentPolicy `json:"policy"`
 }
 
 // An unscheduled course has no period, which the spreadsheet wants as
@@ -219,6 +225,7 @@ func (q *Queries) GetEnrollmentsExport(ctx context.Context) ([]GetEnrollmentsExp
 			&i.CourseName,
 			&i.Term,
 			&i.PeriodID,
+			&i.StudentDroppable,
 			&i.Policy,
 		); err != nil {
 			return nil, err
@@ -232,7 +239,7 @@ func (q *Queries) GetEnrollmentsExport(ctx context.Context) ([]GetEnrollmentsExp
 }
 
 const getPendingEnrollments = `-- name: GetPendingEnrollments :many
-SELECT student_id, course_id, policy, source
+SELECT student_id, course_id, student_droppable, policy, source
 FROM pending_enrollments p
 WHERE NOT EXISTS (SELECT 1 FROM enrollments e
 	WHERE e.student_id = p.student_id AND e.course_id = p.course_id)
@@ -240,10 +247,11 @@ ORDER BY source, position
 `
 
 type GetPendingEnrollmentsRow struct {
-	StudentID string           `json:"student_id"`
-	CourseID  string           `json:"course_id"`
-	Policy    EnrollmentPolicy `json:"policy"`
-	Source    string           `json:"source"`
+	StudentID        string           `json:"student_id"`
+	CourseID         string           `json:"course_id"`
+	StudentDroppable bool             `json:"student_droppable"`
+	Policy           EnrollmentPolicy `json:"policy"`
+	Source           string           `json:"source"`
 }
 
 // Import rows set aside to decide later; see 0008. A draft holds only
@@ -261,6 +269,7 @@ func (q *Queries) GetPendingEnrollments(ctx context.Context) ([]GetPendingEnroll
 		if err := rows.Scan(
 			&i.StudentID,
 			&i.CourseID,
+			&i.StudentDroppable,
 			&i.Policy,
 			&i.Source,
 		); err != nil {
@@ -276,21 +285,22 @@ func (q *Queries) GetPendingEnrollments(ctx context.Context) ([]GetPendingEnroll
 
 const insertPendingEnrollments = `-- name: InsertPendingEnrollments :execrows
 INSERT INTO pending_enrollments
-	(course_id, student_id, policy, source, position)
-SELECT u.course_id, u.student_id, u.policy::enrollment_policy,
+	(course_id, student_id, student_droppable, policy, source, position)
+SELECT u.course_id, u.student_id, u.droppable, u.policy::enrollment_policy,
 	$1::TEXT, u.position
 FROM unnest($2::TEXT[], $3::TEXT[],
-	$4::TEXT[])
-	WITH ORDINALITY AS u (course_id, student_id, policy, position)
+	$4::BOOLEAN[], $5::TEXT[])
+	WITH ORDINALITY AS u (course_id, student_id, droppable, policy, position)
 WHERE EXISTS (SELECT 1 FROM students s WHERE s.id = u.student_id)
 	AND EXISTS (SELECT 1 FROM courses c WHERE c.id = u.course_id)
 	AND NOT EXISTS (SELECT 1 FROM enrollments e
 		WHERE e.student_id = u.student_id AND e.course_id = u.course_id)
 ON CONFLICT (student_id, course_id) DO UPDATE SET
+	student_droppable = excluded.student_droppable,
 	policy = excluded.policy,
 	source = excluded.source,
 	position = excluded.position
-WHERE NOT $5::BOOLEAN
+WHERE NOT $6::BOOLEAN
 	OR pending_enrollments.source = excluded.source
 `
 
@@ -298,6 +308,7 @@ type InsertPendingEnrollmentsParams struct {
 	Source     string   `json:"source"`
 	CourseIds  []string `json:"course_ids"`
 	StudentIds []string `json:"student_ids"`
+	Droppable  []bool   `json:"droppable"`
 	Policies   []string `json:"policies"`
 	OnlySource bool     `json:"only_source"`
 }
@@ -312,6 +323,7 @@ func (q *Queries) InsertPendingEnrollments(ctx context.Context, arg InsertPendin
 		arg.Source,
 		arg.CourseIds,
 		arg.StudentIds,
+		arg.Droppable,
 		arg.Policies,
 		arg.OnlySource,
 	)
@@ -350,7 +362,8 @@ func (q *Queries) ParseEnrollmentPolicies(ctx context.Context, values []string) 
 }
 
 const placeEnrollments = `-- name: PlaceEnrollments :exec
-SELECT place_enrollments($1, $2, $3, $4, $5)
+SELECT place_enrollments($1, $2, $3, $4, $5,
+	$6)
 `
 
 type PlaceEnrollmentsParams struct {
@@ -359,6 +372,7 @@ type PlaceEnrollmentsParams struct {
 	PPolicy                NullEnrollmentPolicy `json:"p_policy"`
 	PAccept                []string             `json:"p_accept"`
 	PRaiseCapacityStudents []string             `json:"p_raise_capacity_students"`
+	PStudentDroppable      pgtype.Bool          `json:"p_student_droppable"`
 }
 
 func (q *Queries) PlaceEnrollments(ctx context.Context, arg PlaceEnrollmentsParams) error {
@@ -368,6 +382,7 @@ func (q *Queries) PlaceEnrollments(ctx context.Context, arg PlaceEnrollmentsPara
 		arg.PPolicy,
 		arg.PAccept,
 		arg.PRaiseCapacityStudents,
+		arg.PStudentDroppable,
 	)
 	return err
 }
@@ -430,17 +445,24 @@ func (q *Queries) SelfSwap(ctx context.Context, arg SelfSwapParams) error {
 }
 
 const setEnrollmentPolicy = `-- name: SetEnrollmentPolicy :exec
-SELECT set_enrollment_policy($1, $2, $3)
+SELECT set_enrollment_policy($1, $2, $3,
+	$4)
 `
 
 type SetEnrollmentPolicyParams struct {
-	PCourseID   string           `json:"p_course_id"`
-	PStudentIds []string         `json:"p_student_ids"`
-	PPolicy     EnrollmentPolicy `json:"p_policy"`
+	PCourseID         string               `json:"p_course_id"`
+	PStudentIds       []string             `json:"p_student_ids"`
+	PPolicy           NullEnrollmentPolicy `json:"p_policy"`
+	PStudentDroppable pgtype.Bool          `json:"p_student_droppable"`
 }
 
 func (q *Queries) SetEnrollmentPolicy(ctx context.Context, arg SetEnrollmentPolicyParams) error {
-	_, err := q.db.Exec(ctx, setEnrollmentPolicy, arg.PCourseID, arg.PStudentIds, arg.PPolicy)
+	_, err := q.db.Exec(ctx, setEnrollmentPolicy,
+		arg.PCourseID,
+		arg.PStudentIds,
+		arg.PPolicy,
+		arg.PStudentDroppable,
+	)
 	return err
 }
 

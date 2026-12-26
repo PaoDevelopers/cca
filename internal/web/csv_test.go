@@ -118,9 +118,9 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 	// course has none, so its period cell is empty.
 	exported := strings.Join([]string{
 		strings.Join(enrollmentExportColumns, ","),
-		"s1001,Alice,Y9,F,CH,Chess,Year,MON1,Own pick",
-		"s1001,Alice,Y9,F,CH,Chess,Year,TUE2,Own pick",
-		"s1002,Bob,Y9,M,BK,Baking,Season,,Pre-coded",
+		"s1001,Alice,Y9,F,CH,Chess,Year,MON1,true,Own pick",
+		"s1001,Alice,Y9,F,CH,Chess,Year,TUE2,true,Own pick",
+		"s1002,Bob,Y9,M,BK,Baking,Season,,false,Pre-coded",
 	}, "\n") + "\n"
 
 	rows, shape, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
@@ -136,8 +136,8 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 	reduced := reduceExportRows(rows)
 
 	want := [][]string{
-		{"CH", "s1001", "Own pick"},
-		{"BK", "s1002", "Pre-coded"},
+		{"CH", "s1001", "true", "Own pick"},
+		{"BK", "s1002", "false", "Pre-coded"},
 	}
 	if !slices.EqualFunc(reduced, want, slices.Equal) {
 		t.Errorf("reduced to %v, want %v", reduced, want)
@@ -146,8 +146,8 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 	// Placing an enrollment twice is a duplicate key, so the collapse
 	// is the whole of whether the round trip works.
 	parsed := []enrollmentRow{
-		{reduced[0][0], reduced[0][1], "Own pick"},
-		{reduced[1][0], reduced[1][1], "Pre-coded"},
+		{reduced[0][0], reduced[0][1], true, "Own pick"},
+		{reduced[1][0], reduced[1][1], false, "Pre-coded"},
 	}
 	groups := groupEnrollmentRows(parsed)
 
@@ -164,7 +164,7 @@ func TestTheEnrollmentImportShapeStillReads(t *testing.T) {
 
 	body := strings.Join([]string{
 		strings.Join(enrollmentImportColumns, ","),
-		"CH,s1001,Pre-coded",
+		"CH,s1001,true,Pre-coded",
 	}, "\n") + "\n"
 
 	rows, shape, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
@@ -249,7 +249,7 @@ func TestAFileInTheWrongEncodingSaysSo(t *testing.T) {
 
 	// "李娜" as GB18030: c0 ee c4 c8, which is not valid UTF-8.
 	body := strings.Join(enrollmentImportColumns, ",") +
-		"\nCH,\xc0\xee\xc4\xc8,Pre-coded\n"
+		"\nCH,\xc0\xee\xc4\xc8,true,Pre-coded\n"
 
 	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(), upload(t, body),
 		enrollmentImportColumns)
@@ -277,7 +277,7 @@ func TestANulByteIsRefusedWhereItCanStillBeExplained(t *testing.T) {
 
 	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
 		upload(t, strings.Join(enrollmentImportColumns, ",")+
-			"\nCH,s10\x0001,Pre-coded\n"),
+			"\nCH,s10\x0001,true,Pre-coded\n"),
 		enrollmentImportColumns)
 	if err == nil {
 		t.Fatal("a cell holding NUL was accepted")
@@ -298,7 +298,7 @@ func TestABadEncodingInTheHeaderIsReportedAsAnEncoding(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
-		upload(t, "course_id,\xc0\xee,policy\nCH,s1001,Pre-coded\n"),
+		upload(t, "course_id,\xc0\xee,student_droppable,policy\nCH,s1001,true,Pre-coded\n"),
 		enrollmentImportColumns)
 	if err == nil {
 		t.Fatal("a header in the wrong encoding was accepted")
@@ -511,13 +511,14 @@ func TestSetAsideKeepsARepeatedPairOnce(t *testing.T) {
 	t.Parallel()
 
 	got := setAside([]enrollmentRow{
-		{"BB", "s2", "Pre-coded"},
-		{"BB", "s1", "Own pick"},
-		{"BB", "s2", "Admin added"},
-		{"CH", "s1", "Pre-coded"},
+		{"BB", "s2", false, "Pre-coded"},
+		{"BB", "s1", true, "Own pick"},
+		{"BB", "s2", true, "Admin added"},
+		{"CH", "s1", true, "Pre-coded"},
 	}, []string{"BB:s2", "BB:s1"})
 
 	if !slices.Equal(got.StudentIds, []string{"s2", "s1"}) ||
+		!slices.Equal(got.Droppable, []bool{false, true}) ||
 		!slices.Equal(got.Policies, []string{"Pre-coded", "Own pick"}) {
 		t.Errorf("set aside %v %v, want s2 then s1, each as first stated", got.StudentIds, got.Policies)
 	}
@@ -531,5 +532,25 @@ func TestFormListReadsLinesAndRepeatedFields(t *testing.T) {
 	got := formList([]string{"BB:s1\nBB:s2\r\n\n", "CH:s3"})
 	if want := []string{"BB:s1", "BB:s2", "CH:s3"}; !slices.Equal(got, want) {
 		t.Errorf("formList = %q, want %q", got, want)
+	}
+}
+
+// A file from before counts_toward_budget was retired still locks the
+// rows it says are locked, and a file silent on the lock locks nothing.
+func TestFillImportRowsKeepsTheLock(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		shape     int
+		row, want []string
+	}{
+		{enrollmentShapeLegacy, []string{"CH", "s1", "false", "true"}, []string{"CH", "s1", "false", ""}},
+		{enrollmentShapeLegacy, []string{"CH", "s1", "true", "false"}, []string{"CH", "s1", "true", ""}},
+		{enrollmentShapeNoLock, []string{"CH", "s1", "Own pick"}, []string{"CH", "s1", "true", "Own pick"}},
+		{enrollmentShapeMinimal, []string{"CH", "s1"}, []string{"CH", "s1", "true", ""}},
+	} {
+		if got := fillImportRows([][]string{tt.row}, tt.shape); !slices.Equal(got[0], tt.want) {
+			t.Errorf("shape %d: %v became %v, want %v", tt.shape, tt.row, got[0], tt.want)
+		}
 	}
 }

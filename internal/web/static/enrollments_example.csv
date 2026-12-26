@@ -1,4 +1,4 @@
-course_id,student_id,policy
-ROBOTICS,s22501,Pre-coded
-FLOORBALL,s22502,Admin added
-CHOIR,s22503,Own pick
+course_id,student_id,student_droppable,policy
+ROBOTICS,s22501,true,Pre-coded
+FLOORBALL,s22502,false,Admin added
+CHOIR,s22503,true,Own pick

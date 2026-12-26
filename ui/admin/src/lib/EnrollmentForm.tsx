@@ -6,7 +6,7 @@ import { placeEnrollments, type AdminStudent } from "@common/adminApi"
 import { Button } from "@common/components/ui/button"
 import { Combobox, type ComboboxOption } from "@common/components/ui/combobox"
 import { closeDialog } from "@common/components/ui/dialog"
-import { Label, NativeSelect } from "@common/components/ui/input"
+import { Checkbox, Label, NativeSelect } from "@common/components/ui/input"
 import { toast } from "@common/components/ui/toast"
 import {
 	enrollmentPolicies,
@@ -57,6 +57,7 @@ export function EnrollmentForm({
 	const [courseText, setCourseText] = useState("")
 	// Staff placements default to "Admin added".
 	const [policy, setPolicy] = useState<EnrollmentPolicy>("Admin added")
+	const [droppable, setDroppable] = useState(true)
 	const studentByID = useMemo(
 		(): Map<string, AdminStudent> =>
 			new Map(
@@ -189,6 +190,7 @@ export function EnrollmentForm({
 						courseID,
 						ids,
 						policy,
+						droppable,
 						accept,
 						raiseCapacity,
 					),
@@ -318,6 +320,15 @@ export function EnrollmentForm({
 						</option>
 					))}
 				</NativeSelect>
+				<Label className="h-9">
+					<Checkbox
+						checked={droppable}
+						onChange={(event): void => {
+							setDroppable(event.currentTarget.checked)
+						}}
+					/>
+					Student may drop
+				</Label>
 				<div
 					className={
 						fixedCourse === undefined

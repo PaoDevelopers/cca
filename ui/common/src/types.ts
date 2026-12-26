@@ -87,14 +87,15 @@ export const enrollmentPolicies = [
 ] as const
 export type EnrollmentPolicy = (typeof enrollmentPolicies)[number]
 
-// An enrollment as students see it: policy labels are administrator-only
-// and omitted from the student API.
+// An enrollment as students see it: whether they may drop it, but not
+// the policy label, which is administrator-only.
 export interface Enrollment {
 	student_id: StudentID
 	student_name: string
 	grade_id: EntityID
 	course_id: EntityID
 	course_name: string
+	student_droppable: boolean
 }
 
 export interface AdminEnrollment extends Enrollment {

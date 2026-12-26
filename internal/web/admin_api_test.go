@@ -380,9 +380,9 @@ func TestGroupEnrollmentRows(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"SWIM", "s1", db.EnrollmentPolicyPreCoded},
-		{"SWIM", "s2", db.EnrollmentPolicyPreCoded},
-		{"ART", "s3", db.EnrollmentPolicyAdminadded},
+		{"SWIM", "s1", true, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", true, db.EnrollmentPolicyPreCoded},
+		{"ART", "s3", true, db.EnrollmentPolicyAdminadded},
 	})
 
 	if len(groups) != 2 {
@@ -410,8 +410,8 @@ func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"SWIM", "s1", db.EnrollmentPolicyPreCoded},
-		{"SWIM", "s2", db.EnrollmentPolicyAdminadded},
+		{"SWIM", "s1", true, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", true, db.EnrollmentPolicyAdminadded},
 	})
 
 	if len(groups) != 2 {
@@ -426,15 +426,15 @@ func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"CH", "s1", db.EnrollmentPolicyPreCoded},
-		{"BB", "s1", db.EnrollmentPolicyPreCoded},
-		{"CH", "s2", db.EnrollmentPolicyPreCoded},
-		{"CH", "s1", db.EnrollmentPolicyAdminadded},
+		{"CH", "s1", true, db.EnrollmentPolicyPreCoded},
+		{"BB", "s1", true, db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", true, db.EnrollmentPolicyPreCoded},
+		{"CH", "s1", true, db.EnrollmentPolicyAdminadded},
 	})
 
 	want := []placement{
-		{courseID: "BB", studentIDs: []string{"s1"}, policy: db.EnrollmentPolicyPreCoded},
-		{courseID: "CH", studentIDs: []string{"s1", "s2"}, policy: db.EnrollmentPolicyPreCoded},
+		{courseID: "BB", studentIDs: []string{"s1"}, droppable: true, policy: db.EnrollmentPolicyPreCoded},
+		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: true, policy: db.EnrollmentPolicyPreCoded},
 	}
 	if !reflect.DeepEqual(groups, want) {
 		t.Errorf("groups = %+v, want %+v", groups, want)
@@ -447,9 +447,9 @@ func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"CH", "s1", db.EnrollmentPolicyPreCoded},
-		{"CH", "s2", db.EnrollmentPolicyAdminadded},
-		{"CH", "s3", db.EnrollmentPolicyPreCoded},
+		{"CH", "s1", true, db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", true, db.EnrollmentPolicyAdminadded},
+		{"CH", "s3", true, db.EnrollmentPolicyPreCoded},
 	})
 
 	var order []string
@@ -461,6 +461,21 @@ func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 		t.Errorf("students are placed in the order %v, want %v", order, want)
 	}
 }
+
+// So does a locked row: its neighbours stay droppable.
+func TestGroupEnrollmentRowsSplitsOnLock(t *testing.T) {
+	t.Parallel()
+
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"SWIM", "s1", true, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", false, db.EnrollmentPolicyPreCoded},
+	})
+
+	if len(groups) != 2 || !groups[0].droppable || groups[1].droppable {
+		t.Errorf("groups = %+v, want s1 droppable and s2 locked", groups)
+	}
+}
+
 // A spreadsheet's list cells arrive with stray spaces and, often
 // enough, a trailing comma.
 func TestSplitList(t *testing.T) {

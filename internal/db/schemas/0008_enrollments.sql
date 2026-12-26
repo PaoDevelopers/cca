@@ -5,15 +5,17 @@
 --
 -- Policy records how the enrollment entered the system:
 -- Pre-coded (from an upload), Own pick (student self-enrollment),
--- or Admin added (placed by staff). Students do not see the label;
--- all three are droppable while the student's window is open,
--- all three charge the period budget, and all three count toward
--- requirements.
+-- or Admin added (placed by staff). Students do not see the label.
+-- All three charge the period budget and count toward requirements.
 CREATE TABLE enrollments (
 	student_id localpart NOT NULL REFERENCES students(id)
 		ON UPDATE CASCADE ON DELETE RESTRICT,
 	course_id entity_id NOT NULL REFERENCES courses(id)
 		ON UPDATE CASCADE ON DELETE RESTRICT,
+
+	-- May the student drop this enrollment themselves,
+	-- while their grade's window is open? Independent of the label.
+	student_droppable BOOLEAN NOT NULL DEFAULT TRUE,
 
 	policy enrollment_policy NOT NULL,
 
@@ -50,7 +52,8 @@ CREATE TABLE pending_enrollments (
 	course_id entity_id NOT NULL REFERENCES courses(id)
 		ON UPDATE CASCADE ON DELETE CASCADE,
 
-	-- The policy the import row stated, kept for when it is decided.
+	-- What the import row stated, kept for when it is decided.
+	student_droppable BOOLEAN NOT NULL,
 	policy enrollment_policy NOT NULL,
 
 	-- The uploaded file's name: each file waits as its own draft, and

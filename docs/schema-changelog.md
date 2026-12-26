@@ -7,22 +7,45 @@ against a live database, since there are no automatic migrations.
 
 ## Enrollment policy labels and capacity raising
 
-Fingerprint `82964cc0…b636`. **Schema version 3 → 4.**
+Fingerprint `972fd7a0…719d`. **Schema version 3 → 4.**
 
-Replaces `student_droppable` and `counts_toward_budget` on `enrollments`
-and `pending_enrollments` with the `enrollment_policy` enum
-(`Pre-coded`, `Own pick`, `Admin added`). All three policies charge the
-student's period budget, count toward requirements, and may be dropped by
-students while their window is open; policy labels are hidden from
-students. `place_enrollments` gains an optional
+Drops `counts_toward_budget` from `enrollments` and
+`pending_enrollments`, and labels each row with the `enrollment_policy`
+enum (`Pre-coded`, `Own pick`, `Admin added`). Every enrollment now
+charges the student's period budget and counts toward requirements;
+policy labels are hidden from students. `student_droppable` stays, so a
+placement students could not drop before the upgrade is still locked
+after it. `place_enrollments` gains an optional
 `p_raise_capacity_students` array to raise a capped course's capacity to
 fit kept enrollments inside the same transaction, and
-`set_enrollment_policy` drops `p_accept` because relabelling moves no
-rule's input. `try_parse_enrollment_policy` parses spreadsheet policy
+`set_enrollment_policy` drops `p_accept` because neither the label nor
+the lock is any rule's input. `try_parse_enrollment_policy` parses spreadsheet policy
 cells in SQL (blank defaults to `Pre-coded`).
 
-The version moves because the boolean columns and old function
-signatures are replaced. Stop `cca`, apply the upgrade in one
+Enrollments that were exempt from the budget start charging it, which
+can put a student over their grade's cap. Nothing is removed, but such a
+student cannot add a course until they are back under it. List them
+first, while the old schema is still in place:
+
+```sh
+psql cca <<'SQL'
+SELECT s.id, s.grade_id,
+	count(*) FILTER (WHERE e.counts_toward_budget) AS charged_now,
+	count(*) AS charged_after,
+	g.max_budgeted_periods
+FROM enrollments e
+JOIN students s ON s.id = e.student_id
+JOIN grades g ON g.id = s.grade_id
+JOIN course_periods cp ON cp.course_id = e.course_id
+GROUP BY s.id, s.grade_id, g.max_budgeted_periods
+HAVING count(*) > g.max_budgeted_periods
+	AND count(*) FILTER (WHERE NOT e.counts_toward_budget) > 0
+ORDER BY s.grade_id, s.id;
+SQL
+```
+
+The version moves because `counts_toward_budget` and the old function
+signatures are gone. Stop `cca`, apply the upgrade in one
 transaction, and start the new binary:
 
 ```sh
@@ -46,10 +69,11 @@ UPDATE enrollments SET policy = CASE
 	ELSE 'Admin added'::enrollment_policy
 END;
 ALTER TABLE enrollments ALTER COLUMN policy SET NOT NULL;
-ALTER TABLE enrollments DROP COLUMN student_droppable, DROP COLUMN counts_toward_budget;
+ALTER TABLE enrollments DROP COLUMN counts_toward_budget;
+ALTER TABLE enrollments ALTER COLUMN student_droppable SET DEFAULT TRUE;
 ALTER TABLE pending_enrollments ADD COLUMN policy enrollment_policy NOT NULL DEFAULT 'Pre-coded';
 ALTER TABLE pending_enrollments ALTER COLUMN policy DROP DEFAULT;
-ALTER TABLE pending_enrollments DROP COLUMN student_droppable, DROP COLUMN counts_toward_budget;
+ALTER TABLE pending_enrollments DROP COLUMN counts_toward_budget;
 SQL
   sed -n '/^CREATE FUNCTION try_parse_enrollment_policy/,/^END;$/p' internal/db/schemas/0002_types.sql
   cat internal/db/schemas/0011_enrollment_views.sql

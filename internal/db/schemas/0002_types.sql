@@ -15,9 +15,9 @@ CREATE TYPE review_status AS ENUM
 -- How an enrollment entered the system: uploaded from a pre-coded list,
 -- chosen by the student, or placed by an administrator.
 -- Enum values are display names, as with review_status, shown only to
--- administrators; students do not see them. All three are droppable by
--- the student while their window is open, all three charge the period
--- budget, and all three count toward requirements.
+-- administrators; students do not see them. All three charge the period
+-- budget and count toward requirements. Whether the student may drop an
+-- enrollment is enrollments.student_droppable, not the label.
 CREATE TYPE enrollment_policy AS ENUM
 	('Pre-coded', 'Own pick', 'Admin added');
 

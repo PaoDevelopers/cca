@@ -23,8 +23,9 @@ export function courseLabel(
 			)})`
 }
 
+// The policy label, marked where the student may not drop it.
 export function policyLabel(e: AdminEnrollment): string {
-	return e.policy
+	return e.student_droppable ? e.policy : `${e.policy}, locked`
 }
 
 // The keys of every enrollment that shares a period with another of
@@ -89,6 +90,7 @@ export function enrollmentCelContext(
 			current_students: course?.current_students ?? 0,
 		},
 		policy: e.policy,
+		droppable: e.student_droppable,
 		clash,
 	}
 }

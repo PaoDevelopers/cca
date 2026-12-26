@@ -143,10 +143,15 @@ export function swappable(
 		return false
 	}
 
-	// Every held enrollment is droppable while the window is open, so
-	// swapping out any clashing course is permitted.
-	const heldIDs = new Set<EntityID>(held.map((e): EntityID => e.course_id))
-	return clashes.every((id): boolean => heldIDs.has(id))
+	// Every course the swap would have to drop must be one the student
+	// is allowed to drop. An administrator's fixed placement is not.
+	const droppable = new Map<EntityID, boolean>(
+		held.map((e): [EntityID, boolean] => [
+			e.course_id,
+			e.student_droppable,
+		]),
+	)
+	return clashes.every((id): boolean => droppable.get(id) === true)
 }
 
 // What one course currently is to this student, in the four terms the
@@ -174,7 +179,7 @@ function enrollmentState(
 	canSwap: boolean,
 ): EnrollmentState {
 	const selected = enrollment !== null
-	const fixed = false
+	const fixed = enrollment !== null && !enrollment.student_droppable
 
 	// Invite-only is a gate rather than a negotiable rule, so it does
 	// not appear among the violations and is read from the course.
@@ -185,7 +190,12 @@ function enrollmentState(
 		reasons.push("invitation required")
 	}
 
-	const status = selected ? "Selected" : ""
+	let status = ""
+	if (fixed) {
+		status = "Placed by an administrator, cannot be dropped"
+	} else if (selected) {
+		status = "Selected"
+	}
 
 	return { selected, fixed, barred, reasons, status }
 }

@@ -1235,10 +1235,11 @@ describe("admin", (): void => {
 			VALUES ('2VSWIM', 'Swimming', '', 10, FALSE, '', '', '', 'Year', '', 'SPORT');
 			INSERT INTO students (id, name, grade_id, legal_sex)
 			VALUES ('test.teacher', 'Test Teacher', 'Y9', 'X');
-			INSERT INTO enrollments (student_id, course_id, policy) VALUES
-				('${subjects.alice}', 'CH', 'Own pick'),
-				('${subjects.alice}', '2VSWIM', 'Admin added'),
-				('test.teacher', 'CH', 'Admin added');
+			INSERT INTO enrollments
+				(student_id, course_id, student_droppable, policy) VALUES
+				('${subjects.alice}', 'CH', TRUE, 'Own pick'),
+				('${subjects.alice}', '2VSWIM', FALSE, 'Admin added'),
+				('test.teacher', 'CH', FALSE, 'Admin added');
 		`)
 
 		try {
@@ -1278,20 +1279,21 @@ describe("admin", (): void => {
 					).json()) as Array<{
 						student_id: string
 						course_id: string
+						student_droppable: boolean
 						policy: string
 					}>
 				)
 					.map(
 						(e): string =>
-							`${e.student_id}:${e.course_id}:${e.policy}`,
+							`${e.student_id}:${e.course_id}:${String(e.student_droppable)}:${e.policy}`,
 					)
 					.sort()
 
 			await reimport()
 			assert.deepEqual(await held(), [
-				`${subjects.alice}:2VSWIM:Admin added`,
-				`${subjects.alice}:CH:Own pick`,
-				"test.teacher:CH:Admin added",
+				`${subjects.alice}:2VSWIM:false:Admin added`,
+				`${subjects.alice}:CH:true:Own pick`,
+				"test.teacher:CH:false:Admin added",
 			])
 
 			// Gone from CCA, they come back Pre-coded; the staff test
@@ -1299,8 +1301,32 @@ describe("admin", (): void => {
 			stack.exec("DELETE FROM enrollments")
 			await reimport()
 			assert.deepEqual(await held(), [
-				`${subjects.alice}:2VSWIM:Pre-coded`,
-				`${subjects.alice}:CH:Pre-coded`,
+				`${subjects.alice}:2VSWIM:true:Pre-coded`,
+				`${subjects.alice}:CH:true:Pre-coded`,
+			])
+
+			// A file from before counts_toward_budget was retired still
+			// locks what it says is locked, and leaves the label alone.
+			const old = await page.request.post(
+				"/admin/api/enrollments/import",
+				{
+					multipart: {
+						spreadsheet: {
+							name: "old.csv",
+							mimeType: "text/csv",
+							buffer: Buffer.from(
+								`course_id,student_id,student_droppable,counts_toward_budget
+2VSWIM,${subjects.alice},false,false
+`,
+							),
+						},
+					},
+				},
+			)
+			assert.equal(old.status(), 204, await old.text())
+			assert.deepEqual(await held(), [
+				`${subjects.alice}:2VSWIM:false:Pre-coded`,
+				`${subjects.alice}:CH:true:Pre-coded`,
 			])
 		} finally {
 			stack.exec(`
@@ -1493,9 +1519,16 @@ CH,${subjects.bob},Pre-coded
 			(
 				(await (
 					await page.request.get("/admin/api/enrollments")
-				).json()) as Array<{ student_id: string; course_id: string }>
+				).json()) as Array<{
+					student_id: string
+					course_id: string
+					student_droppable: boolean
+				}>
 			)
-				.map((e): string => `${e.student_id}:${e.course_id}`)
+				.map(
+					(e): string =>
+						`${e.student_id}:${e.course_id}${e.student_droppable ? "" : ":locked"}`,
+				)
 				.sort()
 		const waiting = async (): Promise<number> =>
 			(
@@ -1509,10 +1542,10 @@ CH,${subjects.bob},Pre-coded
 			name: "teams.csv",
 			mimeType: "text/csv",
 			buffer: Buffer.from(
-				`course_id,student_id,policy
-BB,${subjects.alice},Pre-coded
-BK,${subjects.alice},Pre-coded
-CH,${subjects.bob},Pre-coded
+				`course_id,student_id,student_droppable,policy
+BB,${subjects.alice},true,Pre-coded
+BK,${subjects.alice},false,Pre-coded
+CH,${subjects.bob},true,Pre-coded
 `,
 			),
 		})
@@ -1553,7 +1586,7 @@ CH,${subjects.bob},Pre-coded
 		await resolve.waitFor({ state: "detached" })
 		assert.deepEqual(await held(), [
 			`${subjects.alice}:BB`,
-			`${subjects.alice}:BK`,
+			`${subjects.alice}:BK:locked`,
 			`${subjects.bob}:CH`,
 		])
 		assert.equal(await waiting(), 0)

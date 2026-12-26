@@ -353,6 +353,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 									[],
 							},
 							policy: policyLabel(s),
+							droppable: s.student_droppable ? "yes" : "no",
 							clash: clashes.has(key(s)) ? "yes" : "no",
 						}),
 					)
@@ -575,6 +576,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 							title: "course title",
 							period: "meeting period ID (exact)",
 							policy: "Pre-coded, Own pick, or Admin added",
+							droppable: "may the student drop it (yes or no)",
 							clash: "shares a period with another of the student’s (yes or no)",
 						}}
 						celFields={{
@@ -598,6 +600,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 							"course.current_students":
 								"enrolled count (number)",
 							policy: "Pre-coded, Own pick, or Admin added",
+							droppable: "may the student drop it (boolean)",
 							clash: "shares a period with another of the student’s (boolean)",
 						}}
 						celExample={

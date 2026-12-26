@@ -24,6 +24,7 @@ SELECT
 	s.grade_id,
 	e.course_id,
 	c.name AS course_name,
+	e.student_droppable,
 	e.policy
 FROM enrollments e
 JOIN students s ON s.id = e.student_id
@@ -134,6 +135,7 @@ SELECT
 	c.term,
 	cp.period_id,
 	p.sort_order AS period_sort_order,
+	e.student_droppable,
 	e.policy
 FROM enrollments e
 JOIN students s ON s.id = e.student_id

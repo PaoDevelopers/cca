@@ -37,6 +37,7 @@ func TestDBErrorDetail(t *testing.T) {
 	}{
 		{"YKG01", http.StatusForbidden, codeWindowClosed, "window closed"},
 		{"YKG02", http.StatusForbidden, codeInviteOnly, "invite only"},
+		{"YKG03", http.StatusForbidden, codeNotDroppable, "not droppable"},
 		{"23514", http.StatusBadRequest, codeBadRequest, "check violation"},
 		{"22P02", http.StatusBadRequest, codeBadRequest, "bad enum value"},
 		{"23505", http.StatusConflict, codeConflict, "unique violation"},
@@ -178,6 +179,11 @@ func TestTheStudentGatesDoNotShowDatabaseProse(t *testing.T) {
 			state: "YKG02",
 			raw:   "course CLUB is invite-only",
 			want:  "invitation only",
+		},
+		{
+			state: "YKG03",
+			raw:   "enrollment of s22537 in SWIM is not droppable",
+			want:  "arranged for you",
 		},
 	} {
 		t.Run(tt.state, func(t *testing.T) {
