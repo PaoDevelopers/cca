@@ -308,7 +308,7 @@ export function EnrollmentForm({
 				<Label htmlFor={`${uid}-policy`}>Policy</Label>
 				<NativeSelect
 					id={`${uid}-policy`}
-					className="h-9"
+					className="h-9 w-auto"
 					value={policy}
 					onChange={(event): void => {
 						setPolicy(event.currentTarget.value as EnrollmentPolicy)
