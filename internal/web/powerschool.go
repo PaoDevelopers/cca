@@ -94,7 +94,7 @@ func powerSchoolImportRows(rows [][]string, courseID string) ([][]string, error)
 			return nil, rowError(i, fmt.Sprintf("Course ID: expected %q, got %q", courseID, row[2]))
 		}
 
-		out = append(out, []string{row[1], "s" + row[0], "true", ""})
+		out = append(out, []string{row[1], "s" + row[0], "", ""})
 	}
 
 	return out, nil

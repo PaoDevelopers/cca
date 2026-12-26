@@ -12,9 +12,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/xuri/excelize/v2"
 
 	"github.com/PaoDevelopers/cca/internal/db"
+)
+
+// The two answers a student_droppable cell can state.
+//
+//nolint:gochecknoglobals
+var (
+	yes = pgtype.Bool{Bool: true, Valid: true}
+	no  = pgtype.Bool{Bool: false, Valid: true}
 )
 
 // upload builds the multipart request an administrator's browser
@@ -148,8 +157,8 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 	// Placing an enrollment twice is a duplicate key, so the collapse
 	// is the whole of whether the round trip works.
 	parsed := []enrollmentRow{
-		{reduced[0][0], reduced[0][1], true, "Own pick"},
-		{reduced[1][0], reduced[1][1], false, "Pre-coded"},
+		{reduced[0][0], reduced[0][1], yes, "Own pick"},
+		{reduced[1][0], reduced[1][1], no, "Pre-coded"},
 	}
 	groups := groupEnrollmentRows(parsed)
 
@@ -513,10 +522,10 @@ func TestSetAsideKeepsARepeatedPairOnce(t *testing.T) {
 	t.Parallel()
 
 	got := setAside([]enrollmentRow{
-		{"BB", "s2", false, "Pre-coded"},
-		{"BB", "s1", true, "Own pick"},
-		{"BB", "s2", true, "Admin added"},
-		{"CH", "s1", true, "Pre-coded"},
+		{"BB", "s2", no, "Pre-coded"},
+		{"BB", "s1", yes, "Own pick"},
+		{"BB", "s2", yes, "Admin added"},
+		{"CH", "s1", yes, "Pre-coded"},
 	}, []string{"BB:s2", "BB:s1"})
 
 	if !slices.Equal(got.StudentIds, []string{"s2", "s1"}) ||
@@ -541,21 +550,20 @@ func TestParseEnrollmentRows(t *testing.T) {
 	t.Parallel()
 
 	for cell, want := range map[string]db.EnrollmentPolicy{
-		"": "Pre-coded", "   ": "Pre-coded", "pre-coded": "Pre-coded",
+		"": "", "   ": "", "pre-coded": "Pre-coded",
 		"Own pick": "Own pick", "OWN PICK": "Own pick",
 		"Admin added": "Admin added", "Admin Added": "Admin added",
 	} {
 		rows, err := parseEnrollmentRows([][]string{{"CH", "s1", "false", cell}})
-		if err != nil || rows[0] != (enrollmentRow{"CH", "s1", false, want}) {
+		if err != nil || rows[0] != (enrollmentRow{"CH", "s1", no, want}) {
 			t.Errorf("policy %q read as %+v (%v), want %q", cell, rows, err, want)
 		}
 	}
 
-	// A blank lock cell is an unfilled column, not a decision to lock.
-	for cell, want := range map[string]bool{"": true, "true": true, "false": false, "no": false} {
+	for cell, want := range map[string]pgtype.Bool{"": {}, "true": yes, "false": no, "no": no} {
 		rows, err := parseEnrollmentRows([][]string{{"CH", "s1", cell, ""}})
 		if err != nil || rows[0].droppable != want {
-			t.Errorf("student_droppable %q read as %+v (%v), want %t", cell, rows, err, want)
+			t.Errorf("student_droppable %q read as %+v (%v), want %+v", cell, rows, err, want)
 		}
 	}
 

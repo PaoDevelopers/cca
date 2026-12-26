@@ -379,9 +379,9 @@ func TestGroupEnrollmentRows(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"SWIM", "s1", true, db.EnrollmentPolicyPreCoded},
-		{"SWIM", "s2", true, db.EnrollmentPolicyPreCoded},
-		{"ART", "s3", true, db.EnrollmentPolicyAdminadded},
+		{"SWIM", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", yes, db.EnrollmentPolicyPreCoded},
+		{"ART", "s3", yes, db.EnrollmentPolicyAdminadded},
 	})
 
 	if len(groups) != 2 {
@@ -409,8 +409,8 @@ func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"SWIM", "s1", true, db.EnrollmentPolicyPreCoded},
-		{"SWIM", "s2", true, db.EnrollmentPolicyAdminadded},
+		{"SWIM", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", yes, db.EnrollmentPolicyAdminadded},
 	})
 
 	if len(groups) != 2 {
@@ -425,15 +425,15 @@ func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"CH", "s1", true, db.EnrollmentPolicyPreCoded},
-		{"BB", "s1", true, db.EnrollmentPolicyPreCoded},
-		{"CH", "s2", true, db.EnrollmentPolicyPreCoded},
-		{"CH", "s1", true, db.EnrollmentPolicyAdminadded},
+		{"CH", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"BB", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", yes, db.EnrollmentPolicyPreCoded},
+		{"CH", "s1", yes, db.EnrollmentPolicyAdminadded},
 	})
 
 	want := []placement{
-		{courseID: "BB", studentIDs: []string{"s1"}, droppable: true, policy: db.EnrollmentPolicyPreCoded},
-		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: true, policy: db.EnrollmentPolicyPreCoded},
+		{courseID: "BB", studentIDs: []string{"s1"}, droppable: yes, policy: db.EnrollmentPolicyPreCoded},
+		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: yes, policy: db.EnrollmentPolicyPreCoded},
 	}
 	if !reflect.DeepEqual(groups, want) {
 		t.Errorf("groups = %+v, want %+v", groups, want)
@@ -446,9 +446,9 @@ func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"CH", "s1", true, db.EnrollmentPolicyPreCoded},
-		{"CH", "s2", true, db.EnrollmentPolicyAdminadded},
-		{"CH", "s3", true, db.EnrollmentPolicyPreCoded},
+		{"CH", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", yes, db.EnrollmentPolicyAdminadded},
+		{"CH", "s3", yes, db.EnrollmentPolicyPreCoded},
 	})
 
 	var order []string
@@ -466,11 +466,11 @@ func TestGroupEnrollmentRowsSplitsOnLock(t *testing.T) {
 	t.Parallel()
 
 	groups := groupEnrollmentRows([]enrollmentRow{
-		{"SWIM", "s1", true, db.EnrollmentPolicyPreCoded},
-		{"SWIM", "s2", false, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", no, db.EnrollmentPolicyPreCoded},
 	})
 
-	if len(groups) != 2 || !groups[0].droppable || groups[1].droppable {
+	if len(groups) != 2 || groups[0].droppable != yes || groups[1].droppable != no {
 		t.Errorf("groups = %+v, want s1 droppable and s2 locked", groups)
 	}
 }

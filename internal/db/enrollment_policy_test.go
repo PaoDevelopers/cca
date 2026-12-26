@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -14,7 +16,8 @@ import (
 func setSwimPolicy(q *db.Queries, students []string, policy db.EnrollmentPolicy, droppable bool) error {
 	if err := q.SetEnrollmentPolicy(context.Background(), db.SetEnrollmentPolicyParams{
 		PCourseID: "SWIM", PStudentIds: students,
-		PPolicy: policy, PStudentDroppable: droppable,
+		PPolicy:           db.NullEnrollmentPolicy{EnrollmentPolicy: policy, Valid: true},
+		PStudentDroppable: pgtype.Bool{Bool: droppable, Valid: true},
 	}); err != nil {
 		return fmt.Errorf("set_enrollment_policy: %w", err)
 	}

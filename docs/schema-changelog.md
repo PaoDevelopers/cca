@@ -7,7 +7,7 @@ against a live database, since there are no automatic migrations.
 
 ## Enrollment policy labels and capacity raising
 
-Fingerprint `96a02dfc…7e86`. **Schema version 3 → 4.**
+Fingerprint `4d42b9eb…5f63`. **Schema version 3 → 4.**
 
 Drops `counts_toward_budget` from `enrollments` and
 `pending_enrollments`, and labels each row with the `enrollment_policy`

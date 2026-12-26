@@ -1218,19 +1218,28 @@ describe("admin", (): void => {
 		)
 		assert.equal(chess.length, 1, "re-importing duplicated the enrollment")
 
-		// Edited, it locks the enrollment the student already has.
-		const locked = exported.replaceAll(",true,", ",false,")
+		// Edited, it relabels and locks the enrollment the student already
+		// has. A blank cell says nothing, so it changes nothing.
+		const stored = async (): Promise<string[]> =>
+			(
+				(await (
+					await page.request.get("/admin/api/enrollments")
+				).json()) as Array<{
+					student_droppable: boolean
+					policy: string
+				}>
+			).map((e): string => `${String(e.student_droppable)}:${e.policy}`)
+		const locked = exported.replaceAll(",true,Pre-coded", ",false,Own pick")
 		assert.notEqual(locked, exported)
 		assert.equal(await reimport(locked), 204)
-		const relocked = (await (
-			await page.request.get("/admin/api/enrollments")
-		).json()) as Array<{ student_id: string; student_droppable: boolean }>
+		assert.deepEqual(await stored(), ["false:Own pick"])
 		assert.equal(
-			relocked.find((e): boolean => e.student_id === subjects.alice)
-				?.student_droppable,
-			false,
-			"the import did not lock the enrollment",
+			await reimport(
+				`course_id,student_id,student_droppable,policy\nCH,${subjects.alice},,\n`,
+			),
+			204,
 		)
+		assert.deepEqual(await stored(), ["false:Own pick"])
 
 		await page.request.delete("/admin/api/enrollments", {
 			data: { course_id: "CH", student_ids: [subjects.alice] },

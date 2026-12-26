@@ -44,7 +44,8 @@ FROM v_export_enrollments
 ORDER BY student_id, course_id, period_sort_order NULLS FIRST, period_id;
 
 -- name: SetEnrollmentPolicy :exec
-SELECT set_enrollment_policy($1, $2, $3, $4);
+SELECT set_enrollment_policy($1, $2, sqlc.narg(p_policy),
+	sqlc.narg(p_student_droppable));
 
 -- Import rows set aside to decide later; see 0008. A draft holds only
 -- seats not taken: one enrolled since, by the student or by hand, is
