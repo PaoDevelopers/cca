@@ -1179,7 +1179,7 @@ describe("admin", (): void => {
 			`the export should carry the wide shape: ${exported}`,
 		)
 
-		const reimport = async (): Promise<number> => {
+		const reimport = async (file = exported): Promise<number> => {
 			const result = await page.request.post(
 				"/admin/api/enrollments/import",
 				{
@@ -1187,7 +1187,7 @@ describe("admin", (): void => {
 						spreadsheet: {
 							name: "enrollments.csv",
 							mimeType: "text/csv",
-							buffer: Buffer.from(exported),
+							buffer: Buffer.from(file),
 						},
 					},
 				},
@@ -1217,6 +1217,20 @@ describe("admin", (): void => {
 				e.course_id === "CH" && e.student_id === subjects.alice,
 		)
 		assert.equal(chess.length, 1, "re-importing duplicated the enrollment")
+
+		// Edited, it locks the enrollment the student already has.
+		const locked = exported.replaceAll(",true,", ",false,")
+		assert.notEqual(locked, exported)
+		assert.equal(await reimport(locked), 204)
+		const after = (await (
+			await page.request.get("/admin/api/enrollments")
+		).json()) as Array<{ student_id: string; student_droppable: boolean }>
+		assert.equal(
+			after.find((e): boolean => e.student_id === subjects.alice)
+				?.student_droppable,
+			false,
+			"the import did not lock the enrollment",
+		)
 
 		await page.request.delete("/admin/api/enrollments", {
 			data: { course_id: "CH", student_ids: [subjects.alice] },
@@ -2164,6 +2178,85 @@ BK,${subjects.bob},true,
 			stack.exec(
 				"DELETE FROM enrollments WHERE course_id IN ('BB', 'BK')",
 			)
+			stack.exec(
+				`UPDATE courses SET max_students = ${origCap === null || origCap === undefined ? "NULL" : String(origCap)} WHERE id = 'BB'`,
+			)
+		}
+	})
+
+	// A course has one capacity, so whether to raise it is one answer for
+	// everyone kept in it, not one per student that depends on file order.
+	it("raises a full course for all its kept students or for none", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const page = await adminPage("#/enrollments")
+		const courses = async (): Promise<SeededCourse[]> =>
+			(await (
+				await page.request.get("/admin/api/courses")
+			).json()) as SeededCourse[]
+		const origCap = (await courses()).find(
+			(c): boolean => c.id === "BB",
+		)?.max_students
+
+		stack.exec("UPDATE courses SET max_students = 0 WHERE id = 'BB'")
+
+		try {
+			await page.getByText("Data tools", { exact: true }).click()
+			await page.getByLabel("Import CSV or XLSX").setInputFiles({
+				name: "full.csv",
+				mimeType: "text/csv",
+				buffer: Buffer.from(
+					`course_id,student_id,student_droppable,policy
+BB,${subjects.alice},,
+BB,${subjects.bob},,
+`,
+				),
+			})
+			await page
+				.getByRole("button", { name: "Import into enrollments" })
+				.click()
+
+			const dialog = page.getByRole("dialog")
+			await dialog.getByText("2 conflicts in this file").waitFor()
+			const raise = dialog.getByLabel("Keep and raise capacity")
+			const keep = dialog.getByLabel("Keep without raising capacity")
+			const drop = dialog.getByLabel("Drop", { exact: true })
+
+			await drop.nth(0).check()
+			await keep.nth(1).check()
+			assert.ok(
+				await drop.nth(0).isChecked(),
+				"a dropped student was brought back",
+			)
+
+			await keep.nth(0).check()
+			await raise.nth(1).check()
+			assert.ok(
+				await raise.nth(0).isChecked(),
+				"one course was left with two answers about its capacity",
+			)
+
+			await dialog.getByRole("button", { name: "Upload" }).click()
+			await dialog.waitFor({ state: "detached" })
+			await page
+				.getByText(/Imported full\.csv into enrollments/)
+				.waitFor()
+
+			assert.equal(
+				(await courses()).find((c): boolean => c.id === "BB")
+					?.max_students,
+				2,
+			)
+			const held = (await (
+				await page.request.get("/admin/api/enrollments")
+			).json()) as Array<{ student_droppable: boolean }>
+			assert.deepEqual(
+				held.map((e): boolean => e.student_droppable),
+				[true, true],
+				"a blank lock cell locked the student in",
+			)
+		} finally {
+			stack.exec("DELETE FROM enrollments WHERE course_id = 'BB'")
 			stack.exec(
 				`UPDATE courses SET max_students = ${origCap === null || origCap === undefined ? "NULL" : String(origCap)} WHERE id = 'BB'`,
 			)

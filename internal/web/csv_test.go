@@ -551,6 +551,14 @@ func TestParseEnrollmentRows(t *testing.T) {
 		}
 	}
 
+	// A blank lock cell is an unfilled column, not a decision to lock.
+	for cell, want := range map[string]bool{"": true, "true": true, "false": false, "no": false} {
+		rows, err := parseEnrollmentRows([][]string{{"CH", "s1", cell, ""}})
+		if err != nil || rows[0].droppable != want {
+			t.Errorf("student_droppable %q read as %+v (%v), want %t", cell, rows, err, want)
+		}
+	}
+
 	good := []string{"CH", "s1", "true", ""}
 	for _, bad := range [][]string{{"CH", "s2", "true", "Force"}, {"CH", "s2", "maybe", ""}} {
 		// Row 3: the header is row 1 and the good row is row 2.
