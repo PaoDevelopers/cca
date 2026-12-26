@@ -534,23 +534,3 @@ func TestFormListReadsLinesAndRepeatedFields(t *testing.T) {
 		t.Errorf("formList = %q, want %q", got, want)
 	}
 }
-
-// A file from before counts_toward_budget was retired still locks the
-// rows it says are locked, and a file silent on the lock locks nothing.
-func TestFillImportRowsKeepsTheLock(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		shape     int
-		row, want []string
-	}{
-		{enrollmentShapeLegacy, []string{"CH", "s1", "false", "true"}, []string{"CH", "s1", "false", ""}},
-		{enrollmentShapeLegacy, []string{"CH", "s1", "true", "false"}, []string{"CH", "s1", "true", ""}},
-		{enrollmentShapeNoLock, []string{"CH", "s1", "Own pick"}, []string{"CH", "s1", "true", "Own pick"}},
-		{enrollmentShapeMinimal, []string{"CH", "s1"}, []string{"CH", "s1", "true", ""}},
-	} {
-		if got := fillImportRows([][]string{tt.row}, tt.shape); !slices.Equal(got[0], tt.want) {
-			t.Errorf("shape %d: %v became %v, want %v", tt.shape, tt.row, got[0], tt.want)
-		}
-	}
-}

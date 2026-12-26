@@ -1304,30 +1304,6 @@ describe("admin", (): void => {
 				`${subjects.alice}:2VSWIM:true:Pre-coded`,
 				`${subjects.alice}:CH:true:Pre-coded`,
 			])
-
-			// A file from before counts_toward_budget was retired still
-			// locks what it says is locked, and leaves the label alone.
-			const old = await page.request.post(
-				"/admin/api/enrollments/import",
-				{
-					multipart: {
-						spreadsheet: {
-							name: "old.csv",
-							mimeType: "text/csv",
-							buffer: Buffer.from(
-								`course_id,student_id,student_droppable,counts_toward_budget
-2VSWIM,${subjects.alice},false,false
-`,
-							),
-						},
-					},
-				},
-			)
-			assert.equal(old.status(), 204, await old.text())
-			assert.deepEqual(await held(), [
-				`${subjects.alice}:2VSWIM:false:Pre-coded`,
-				`${subjects.alice}:CH:true:Pre-coded`,
-			])
 		} finally {
 			stack.exec(`
 				DELETE FROM enrollments;
@@ -1351,7 +1327,7 @@ describe("admin", (): void => {
 				name,
 				mimeType: "text/csv",
 				buffer: Buffer.from(
-					`course_id,student_id,policy
+					`course_id,student_id,student_droppable,policy
 ${csv}`,
 				),
 			})
@@ -1372,7 +1348,7 @@ ${csv}`,
 				.map((e): string => `${e.student_id}:${e.course_id}`)
 				.sort()
 
-		await upload("clean.csv", `CH,${subjects.bob},Pre-coded\n`)
+		await upload("clean.csv", `CH,${subjects.bob},true,Pre-coded\n`)
 		await page.getByRole("cell", { name: subjects.bob }).first().waitFor()
 		assert.equal(
 			await page.getByRole("dialog").count(),
@@ -1383,10 +1359,10 @@ ${csv}`,
 
 		await upload(
 			"conflicts.csv",
-			`BB,${subjects.alice},Pre-coded\n` +
-				`BK,${subjects.alice},Pre-coded\n` +
-				`CH,${subjects.alice},Pre-coded\n` +
-				"CH,s9999,Pre-coded\n",
+			`BB,${subjects.alice},true,Pre-coded\n` +
+				`BK,${subjects.alice},true,Pre-coded\n` +
+				`CH,${subjects.alice},true,Pre-coded\n` +
+				"CH,s9999,true,Pre-coded\n",
 		)
 		const dialog = page.getByRole("dialog")
 		await dialog.getByText("1 conflict in this file").waitFor()
@@ -1440,10 +1416,10 @@ ${csv}`,
 			name: "teams.csv",
 			mimeType: "text/csv",
 			buffer: Buffer.from(
-				`course_id,student_id,policy
-BB,${subjects.alice},Pre-coded
-BK,${subjects.alice},Pre-coded
-CH,${subjects.bob},Pre-coded
+				`course_id,student_id,student_droppable,policy
+BB,${subjects.alice},true,Pre-coded
+BK,${subjects.alice},true,Pre-coded
+CH,${subjects.bob},true,Pre-coded
 `,
 			),
 		})
@@ -1616,11 +1592,11 @@ CH,${subjects.bob},true,Pre-coded
 			name: "teams.csv",
 			mimeType: "text/csv",
 			buffer: Buffer.from(
-				`course_id,student_id,policy
-BB,${subjects.alice},Pre-coded
-BK,${subjects.alice},Pre-coded
-CH,${subjects.bob},Pre-coded
-CH,s9999,Pre-coded
+				`course_id,student_id,student_droppable,policy
+BB,${subjects.alice},true,Pre-coded
+BK,${subjects.alice},true,Pre-coded
+CH,${subjects.bob},true,Pre-coded
+CH,s9999,true,Pre-coded
 `,
 			),
 		})
@@ -2132,11 +2108,11 @@ CH,s9999,Pre-coded
 				name: "precoded.csv",
 				mimeType: "text/csv",
 				buffer: Buffer.from(
-					`course_id,student_id,policy
-BB,${subjects.alice},
-BK,${subjects.alice},
-BB,${subjects.bob},
-BK,${subjects.bob},
+					`course_id,student_id,student_droppable,policy
+BB,${subjects.alice},true,
+BK,${subjects.alice},true,
+BB,${subjects.bob},true,
+BK,${subjects.bob},true,
 `,
 				),
 			})
