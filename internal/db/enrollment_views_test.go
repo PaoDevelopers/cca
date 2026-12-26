@@ -38,10 +38,10 @@ func seedEnrollmentViews(t *testing.T, pool *pgxpool.Pool) {
 			('UNSCHED', 'Unscheduled Culture', '', 10, FALSE, '', '', '', 'Season', '', 'CULTURE');
 		INSERT INTO course_periods (course_id, period_id) VALUES
 			('TWICE', 'MON1'), ('TWICE', 'TUE1'), ('ONCE', 'WED1');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-			('s1', 'TWICE', TRUE, TRUE),
-			('s1', 'ONCE', TRUE, FALSE),
-			('s1', 'UNSCHED', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'TWICE', 'Own pick'),
+			('s1', 'ONCE', 'Pre-coded'),
+			('s1', 'UNSCHED', 'Admin added')`)
 }
 
 func TestEnrollmentViewEmbedsNames(t *testing.T) {
@@ -65,8 +65,15 @@ func TestEnrollmentViewEmbedsNames(t *testing.T) {
 		t.Fatalf("embedded names wrong: %+v", r)
 	}
 
-	if !r.StudentDroppable || !r.CountsTowardBudget {
-		t.Fatalf("policy bits must ride along: %+v", r)
+	adminRows, err := q.GetEnrollments(context.Background())
+	if err != nil || len(adminRows) != 3 {
+		t.Fatalf("GetEnrollments: %v (%d)", err, len(adminRows))
+	}
+
+	if adminRows[0].Policy != db.EnrollmentPolicyPreCoded ||
+		adminRows[1].Policy != db.EnrollmentPolicyOwnpick ||
+		adminRows[2].Policy != db.EnrollmentPolicyAdminadded {
+		t.Fatalf("admin policies wrong: %+v", adminRows)
 	}
 }
 
@@ -77,15 +84,15 @@ func TestStudentStatusDerivations(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Budget: TWICE charges 2, ONCE is not charging,
+	// Budget: TWICE charges 2, ONCE (Pre-coded) charges 1,
 	// UNSCHED charges 0.
 	s1, err := q.GetStudentStatusByID(ctx, "s1")
 	if err != nil {
 		t.Fatalf("status s1: %v", err)
 	}
 
-	if s1.BudgetedPeriodsUsed != 2 {
-		t.Fatalf("budget used = %d, must count periods of charging enrollments only",
+	if s1.BudgetedPeriodsUsed != 3 {
+		t.Fatalf("budget used = %d, must count periods of all scheduled enrollments",
 			s1.BudgetedPeriodsUsed)
 	}
 

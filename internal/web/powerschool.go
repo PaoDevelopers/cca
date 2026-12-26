@@ -80,8 +80,8 @@ func powerSchoolWorkbook(rows []powerSchoolRow, courseID string) (*bytes.Buffer,
 }
 
 // powerSchoolImportRows turns PowerSchool's three columns into the
-// import's four. The file states no policy; a new enrollment is one the
-// student may drop.
+// import's three. The file states no policy; blank maps to Pre-coded
+// in SQL for new rows, while existing enrollments keep their policy.
 func powerSchoolImportRows(rows [][]string, courseID string) ([][]string, error) {
 	out := make([][]string, 0, len(rows))
 
@@ -94,7 +94,7 @@ func powerSchoolImportRows(rows [][]string, courseID string) ([][]string, error)
 			return nil, rowError(i, fmt.Sprintf("Course ID: expected %q, got %q", courseID, row[2]))
 		}
 
-		out = append(out, []string{row[1], "s" + row[0], "true", "false"})
+		out = append(out, []string{row[1], "s" + row[0], ""})
 	}
 
 	return out, nil

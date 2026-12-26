@@ -29,8 +29,7 @@ CREATE TABLE grades (
 	closes_at TIMESTAMPTZ,
 	CHECK (opens_at IS NULL OR closes_at IS NULL OR closes_at > opens_at),
 
-	-- Caps the periods a student in this grade may occupy
-	-- with counts_toward_budget enrollments;
+	-- Caps the periods a student in this grade may occupy;
 	-- NULL means no cap.
 	-- The unit is periods, not courses:
 	-- a course meeting twice a week counts 2.

@@ -3,8 +3,6 @@ package web
 import (
 	"log/slog"
 	"net/http"
-
-	"github.com/PaoDevelopers/cca/internal/db"
 )
 
 // Why the student cannot take each course they do not already hold,
@@ -35,16 +33,10 @@ func (app *Server) handleStuAPIEligibility(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// A student's own enrollment always charges their budget and is
-	// always theirs to drop, so the prospective bit is TRUE.
 	ctx, cancel := readCtx(r.Context())
 	defer cancel()
 
-	rows, err := app.queries.StudentCourseViolations(ctx,
-		db.StudentCourseViolationsParams{
-			PStudentID:          sui.ID,
-			PCountsTowardBudget: true,
-		})
+	rows, err := app.queries.StudentCourseViolations(ctx, sui.ID)
 	if err != nil {
 		app.apiDBError(r, w, err, slog.String("student_id", sui.ID))
 

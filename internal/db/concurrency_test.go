@@ -254,11 +254,10 @@ func TestWriteFunctionsDoNotDeadlock(t *testing.T) {
 		switch i % 4 {
 		case 0:
 			return q.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
-				PCourseID:           "RACE",
-				PStudentIds:         ids,
-				PStudentDroppable:   true,
-				PCountsTowardBudget: false,
-				PAccept:             []string{},
+				PCourseID:   "RACE",
+				PStudentIds: ids,
+				PPolicy:     db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyAdminadded, Valid: true},
+				PAccept:     []string{},
 			})
 		case 1:
 			return q.RemoveEnrollments(ctx, db.RemoveEnrollmentsParams{

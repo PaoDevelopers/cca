@@ -12,6 +12,30 @@ CREATE TYPE legal_sex AS ENUM ('F', 'M', 'X');
 CREATE TYPE review_status AS ENUM
 	('Not reviewed', 'Pending', 'Approved', 'Declined');
 
+-- How an enrollment entered the system: uploaded from a pre-coded list,
+-- chosen by the student, or placed by an administrator.
+-- Enum values are display names, as with review_status, shown only to
+-- administrators; students do not see them. All three are droppable by
+-- the student while their window is open, all three charge the period
+-- budget, and all three count toward requirements.
+CREATE TYPE enrollment_policy AS ENUM
+	('Pre-coded', 'Own pick', 'Admin added');
+
+-- Reads a policy cell from an import spreadsheet: blank defaults to
+-- 'Pre-coded', and known labels match case-insensitively (so both
+-- 'Admin added' and 'Admin Added' are accepted). Returns NULL for an
+-- unrecognised value so the caller can report the offending row.
+CREATE FUNCTION try_parse_enrollment_policy(p_raw TEXT)
+RETURNS enrollment_policy
+LANGUAGE sql IMMUTABLE STRICT
+RETURN CASE lower(btrim(p_raw))
+	WHEN '' THEN 'Pre-coded'::enrollment_policy
+	WHEN 'pre-coded' THEN 'Pre-coded'::enrollment_policy
+	WHEN 'own pick' THEN 'Own pick'::enrollment_policy
+	WHEN 'admin added' THEN 'Admin added'::enrollment_policy
+	ELSE NULL::enrollment_policy
+END;
+
 -- The technical key of an entity (category, grade, period, course),
 -- spoken by every machine interface
 -- (imports, API payloads, violation codes, logs).

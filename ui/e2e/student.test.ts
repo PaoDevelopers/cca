@@ -65,9 +65,8 @@ describe("student", (): void => {
 				(requirement_category_id, category_id)
 			SELECT id, 'SPORT' FROM requirement;
 
-			INSERT INTO enrollments
-				(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ('s1001', 'BB', TRUE, TRUE);
+			INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1001', 'BB', 'Own pick');
 		`)
 
 		try {
@@ -584,22 +583,25 @@ describe("student", (): void => {
 		}
 	})
 
-	// The other direction. A swap has to drop what it clashes with,
-	// and a placement an administrator fixed is not the student's to
-	// drop — the server answers YKG03 and nothing is swapped. Offering
-	// the button spends a click to be told no.
-	it("does not offer a swap that would have to drop a fixed placement", async (): Promise<void> => {
+	// Students may drop or swap out a Pre-coded enrollment while their
+	// window is open, and policy labels are never exposed to them.
+	it("lets students swap a Pre-coded enrollment and hides policy labels", async (): Promise<void> => {
 		assert.ok(harness !== null)
 		const stack = harness
 
 		stack.exec(
-			`INSERT INTO enrollments
-				(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ('s1001', 'BB', FALSE, TRUE)`,
+			`INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1001', 'BB', 'Pre-coded')`,
 		)
 
 		try {
 			const page = await studentPage()
+			const mine = (await (
+				await page.request.get("/student/api/my_enrollments")
+			).json()) as Array<Record<string, unknown>>
+			assert.equal(mine.length, 1)
+			assert.equal("policy" in (mine[0] ?? {}), false)
+
 			await openAvailable(page)
 
 			const baking = page.locator("article.card", { hasText: "Baking" })
@@ -607,15 +609,11 @@ describe("student", (): void => {
 				.getByText(/Clashes with Basketball \(BB\) in MON1/)
 				.waitFor()
 
-			assert.equal(
-				await baking
-					.getByRole("button", {
-						name: /Swap in\b.*\bBaking clashes with/,
-					})
-					.count(),
-				0,
-				"a swap was offered that would have to drop a fixed placement",
-			)
+			await baking
+				.getByRole("button", {
+					name: /Swap in\b.*\bBaking clashes with/,
+				})
+				.waitFor()
 		} finally {
 			stack.exec("DELETE FROM enrollments WHERE student_id = 's1001'")
 		}
@@ -633,9 +631,8 @@ describe("student", (): void => {
 		// so Alice's browser holds a stale count and her enroll is
 		// refused by the server rather than hidden by the client.
 		stack.exec(
-			`INSERT INTO enrollments
-				(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ('s1002', 'BB', TRUE, TRUE)`,
+			`INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1002', 'BB', 'Own pick')`,
 		)
 
 		try {

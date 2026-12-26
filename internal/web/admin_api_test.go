@@ -379,14 +379,11 @@ func TestPlacementInputRequiresACourseAndStudents(t *testing.T) {
 func TestGroupEnrollmentRows(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"SWIM", "s1", "true", "true"},
-		{"SWIM", "s2", "true", "true"},
-		{"ART", "s3", "false", "false"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"SWIM", "s1", db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", db.EnrollmentPolicyPreCoded},
+		{"ART", "s3", db.EnrollmentPolicyAdminadded},
 	})
-	if err != nil {
-		t.Fatalf("group: %v", err)
-	}
 
 	if len(groups) != 2 {
 		t.Fatalf("groups = %d, want 2", len(groups))
@@ -402,23 +399,20 @@ func TestGroupEnrollmentRows(t *testing.T) {
 		t.Errorf("student order not preserved: %v", groups[1].studentIDs)
 	}
 
-	if groups[0].droppable || groups[0].budgeted {
-		t.Errorf("policy bits not carried: %+v", groups[0])
+	if groups[0].policy != db.EnrollmentPolicyAdminadded {
+		t.Errorf("policy not carried: %+v", groups[0])
 	}
 }
 
 // A policy change mid-file starts a new group, or rows would silently
-// inherit the previous row's bits.
+// inherit the previous row's policy.
 func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"SWIM", "s1", "true", "true"},
-		{"SWIM", "s2", "false", "true"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"SWIM", "s1", db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", db.EnrollmentPolicyAdminadded},
 	})
-	if err != nil {
-		t.Fatalf("group: %v", err)
-	}
 
 	if len(groups) != 2 {
 		t.Fatalf("groups = %d, want 2", len(groups))
@@ -431,19 +425,16 @@ func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"CH", "s1", "true", "false"},
-		{"BB", "s1", "true", "false"},
-		{"CH", "s2", "true", "false"},
-		{"CH", "s1", "false", "true"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"CH", "s1", db.EnrollmentPolicyPreCoded},
+		{"BB", "s1", db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", db.EnrollmentPolicyPreCoded},
+		{"CH", "s1", db.EnrollmentPolicyAdminadded},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	want := []placement{
-		{courseID: "BB", studentIDs: []string{"s1"}, droppable: true, budgeted: false},
-		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: true, budgeted: false},
+		{courseID: "BB", studentIDs: []string{"s1"}, policy: db.EnrollmentPolicyPreCoded},
+		{courseID: "CH", studentIDs: []string{"s1", "s2"}, policy: db.EnrollmentPolicyPreCoded},
 	}
 	if !reflect.DeepEqual(groups, want) {
 		t.Errorf("groups = %+v, want %+v", groups, want)
@@ -455,14 +446,11 @@ func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
 func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"CH", "s1", "true", "false"},
-		{"CH", "s2", "false", "false"},
-		{"CH", "s3", "true", "false"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"CH", "s1", db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", db.EnrollmentPolicyAdminadded},
+		{"CH", "s3", db.EnrollmentPolicyPreCoded},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	var order []string
 	for _, group := range groups {
@@ -473,24 +461,6 @@ func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 		t.Errorf("students are placed in the order %v, want %v", order, want)
 	}
 }
-
-func TestGroupEnrollmentRowsNamesTheBadRow(t *testing.T) {
-	t.Parallel()
-
-	_, err := groupEnrollmentRows([][]string{
-		{"SWIM", "s1", "true", "true"},
-		{"SWIM", "s2", "maybe", "true"},
-	})
-	if err == nil {
-		t.Fatal("a non-boolean policy cell was accepted")
-	}
-
-	// Row 3: the header is row 1 and the good data row is row 2.
-	if !strings.Contains(err.Error(), "row 3") {
-		t.Errorf("error does not name the spreadsheet row: %v", err)
-	}
-}
-
 // A spreadsheet's list cells arrive with stray spaces and, often
 // enough, a trailing comma.
 func TestSplitList(t *testing.T) {

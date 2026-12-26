@@ -5,6 +5,60 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
+## Enrollment policy labels and capacity raising
+
+Fingerprint `82964cc0…b636`. **Schema version 3 → 4.**
+
+Replaces `student_droppable` and `counts_toward_budget` on `enrollments`
+and `pending_enrollments` with the `enrollment_policy` enum
+(`Pre-coded`, `Own pick`, `Admin added`). All three policies charge the
+student's period budget, count toward requirements, and may be dropped by
+students while their window is open; policy labels are hidden from
+students. `place_enrollments` gains an optional
+`p_raise_capacity_students` array to raise a capped course's capacity to
+fit kept enrollments inside the same transaction, and
+`set_enrollment_policy` drops `p_accept` because relabelling moves no
+rule's input. `try_parse_enrollment_policy` parses spreadsheet policy
+cells in SQL (blank defaults to `Pre-coded`).
+
+The version moves because the boolean columns and old function
+signatures are replaced. Stop `cca`, apply the upgrade in one
+transaction, and start the new binary:
+
+```sh
+{ cat <<'SQL'
+CREATE TYPE enrollment_policy AS ENUM ('Pre-coded', 'Own pick', 'Admin added');
+DROP VIEW v_export_enrollments;
+DROP VIEW v_enrollments;
+DROP VIEW v_student_status;
+DROP VIEW v_student_requirements;
+DROP FUNCTION set_enrollment_policy(entity_id, TEXT[], BOOLEAN, BOOLEAN, TEXT[]);
+DROP FUNCTION place_enrollments(entity_id, TEXT[], BOOLEAN, BOOLEAN, TEXT[]);
+DROP FUNCTION student_budget_violation(localpart, TEXT[]);
+DROP FUNCTION student_enrollment_violations(localpart, TEXT[], TEXT[]);
+DROP FUNCTION course_enrollee_violations(entity_id, TEXT[], TEXT[]);
+DROP FUNCTION unaccepted_violations(localpart, entity_id, BOOLEAN, TEXT[], TEXT[]);
+DROP FUNCTION student_course_violations(localpart, BOOLEAN);
+DROP FUNCTION enrollment_violations(localpart, entity_id, BOOLEAN, TEXT[]);
+ALTER TABLE enrollments ADD COLUMN policy enrollment_policy;
+UPDATE enrollments SET policy = CASE
+	WHEN student_droppable AND counts_toward_budget THEN 'Own pick'::enrollment_policy
+	ELSE 'Admin added'::enrollment_policy
+END;
+ALTER TABLE enrollments ALTER COLUMN policy SET NOT NULL;
+ALTER TABLE enrollments DROP COLUMN student_droppable, DROP COLUMN counts_toward_budget;
+ALTER TABLE pending_enrollments ADD COLUMN policy enrollment_policy NOT NULL DEFAULT 'Pre-coded';
+ALTER TABLE pending_enrollments ALTER COLUMN policy DROP DEFAULT;
+ALTER TABLE pending_enrollments DROP COLUMN student_droppable, DROP COLUMN counts_toward_budget;
+SQL
+  sed -n '/^CREATE FUNCTION try_parse_enrollment_policy/,/^END;$/p' internal/db/schemas/0002_types.sql
+  cat internal/db/schemas/0011_enrollment_views.sql
+  cat internal/db/schemas/0012_enrollment_violations.sql
+  sed 's/^CREATE FUNCTION /CREATE OR REPLACE FUNCTION /' internal/db/schemas/0013_enrollment_writes.sql
+  echo 'UPDATE schema_version SET version = 4 WHERE singleton;'
+} | psql -v ON_ERROR_STOP=1 -1 cca
+```
+
 ## Staff course planning
 
 Fingerprint `4f0316b0…b689`. **Schema version 2 → 3.**

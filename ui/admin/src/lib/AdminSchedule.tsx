@@ -1,5 +1,5 @@
 // One student's week, with the details an administrator wants.
-import type { Course, Enrollment } from "@common/types"
+import type { AdminEnrollment, Course } from "@common/types"
 import type { ReactElement } from "react"
 import { policyLabel } from "./enrollments"
 
@@ -7,7 +7,7 @@ interface Props {
 	studentID: string
 	periods: string[]
 	courses: Course[]
-	enrollments: Enrollment[]
+	enrollments: AdminEnrollment[]
 }
 
 interface Entry {
@@ -37,7 +37,7 @@ export function AdminSchedule({
 	const courseByID = new Map(courses.map((c): [string, Course] => [c.id, c]))
 	const mine = enrollments.filter((e): boolean => e.student_id === studentID)
 
-	const entry = (enrollment: Enrollment): Entry => {
+	const entry = (enrollment: AdminEnrollment): Entry => {
 		const course = courseByID.get(enrollment.course_id)
 		return {
 			id: enrollment.course_id,

@@ -296,8 +296,8 @@ func TestUpsertCoursesRejudgesWhatItMoves(t *testing.T) {
 
 	// s1 holds both, in periods that do not clash.
 	exec(t, pool, `INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget) VALUES
-		('s1', 'SWIM', TRUE, TRUE), ('s1', 'CHESS', TRUE, TRUE)`)
+		(student_id, course_id, policy) VALUES
+		('s1', 'SWIM', 'Own pick'), ('s1', 'CHESS', 'Own pick')`)
 
 	// Moving CHESS onto MON1 puts it on top of SWIM.
 	err := upsertCourses(q, []courseSpec{
@@ -338,8 +338,8 @@ func TestUpsertCoursesJudgesCapacityOncePerCourse(t *testing.T) {
 	}
 
 	exec(t, pool, `INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget) VALUES
-		('s1', 'SWIM', TRUE, TRUE), ('s2', 'SWIM', TRUE, TRUE)`)
+		(student_id, course_id, policy) VALUES
+		('s1', 'SWIM', 'Own pick'), ('s2', 'SWIM', 'Own pick')`)
 
 	err := upsertCourses(q, []courseSpec{
 		course("SWIM", courseSpec{"max_students": 1}),
@@ -367,8 +367,8 @@ func TestUpsertCoursesDoesNotRejudgeUnmovedRules(t *testing.T) {
 	}
 
 	exec(t, pool, `INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'SWIM', FALSE, FALSE)`)
+		(student_id, course_id, policy)
+		VALUES ('s1', 'SWIM', 'Admin added')`)
 
 	// Same sets, different prose. Nothing that any rule reads has
 	// moved, so nothing is re-judged and the standing violation is
@@ -407,8 +407,8 @@ func TestUpsertCoursesComparesSetsNotSpellings(t *testing.T) {
 	}
 
 	exec(t, pool, `INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'SWIM', TRUE, TRUE)`)
+		(student_id, course_id, policy)
+		VALUES ('s1', 'SWIM', 'Own pick')`)
 
 	// Y9's cap is 4 and this occupies 2, so a spurious budget
 	// re-judge would still pass; what would fail is the grade rule if
@@ -583,9 +583,8 @@ func TestUpsertCoursesDoesNotJudgeAHalfAppliedCatalogue(t *testing.T) {
 			('BBB', 'B', '', 10, FALSE, '', '', '', 'Season', '', 'SPORT');
 		INSERT INTO course_periods (course_id, period_id) VALUES
 			('AAA', 'MON1'), ('BBB', 'TUE1');
-		INSERT INTO enrollments (student_id, course_id, student_droppable,
-			counts_toward_budget) VALUES
-			('s1', 'AAA', TRUE, TRUE), ('s1', 'BBB', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'AAA', 'Own pick'), ('s1', 'BBB', 'Own pick')`)
 
 	// They swap. s1 holds both, and holds one period in each before
 	// and after, so nothing about their timetable actually changes.
@@ -619,9 +618,8 @@ func TestUpsertCoursesStillCatchesAClashItCreates(t *testing.T) {
 			('BBB', 'B', '', 10, FALSE, '', '', '', 'Season', '', 'SPORT');
 		INSERT INTO course_periods (course_id, period_id) VALUES
 			('AAA', 'MON1'), ('BBB', 'TUE1');
-		INSERT INTO enrollments (student_id, course_id, student_droppable,
-			counts_toward_budget) VALUES
-			('s1', 'AAA', TRUE, TRUE), ('s1', 'BBB', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'AAA', 'Own pick'), ('s1', 'BBB', 'Own pick')`)
 
 	// Both into Monday: s1 now cannot attend both.
 	err := upsertCourses(q, []courseSpec{
@@ -706,11 +704,11 @@ func TestUncappedCourseIsNeverFull(t *testing.T) {
 	// Both seeded students in, then a capacity verdict asked for a
 	// third: a capped course of 0 would refuse, and this must not.
 	exec(t, pool, `INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'OPEN', TRUE, TRUE), ('s2', 'OPEN', TRUE, TRUE)`)
+		(student_id, course_id, policy)
+		VALUES ('s1', 'OPEN', 'Own pick'), ('s2', 'OPEN', 'Own pick')`)
 
 	if c := violationCodes(t, q, "capacity",
-		violations("s1", "OPEN", false)); len(c) != 0 {
+		violations("s1", "OPEN")); len(c) != 0 {
 		t.Errorf("an uncapped course reported itself full: %v", c)
 	}
 

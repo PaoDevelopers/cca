@@ -73,8 +73,6 @@
 --          Raised in 0015 and 0017, not here.
 --   YKG01  the student's enrollment window is closed.
 --   YKG02  the course is invite-only.
---   YKG03  the enrollment is an administrator's placement,
---          which the student may not drop themselves.
 --
 -- This block is the whole class, not the part of it raised in this
 -- file. It listed only V01, G01 and G02 while G03 was being raised
@@ -284,7 +282,6 @@ $$;
 CREATE FUNCTION unaccepted_violations(
 	p_student_id localpart,
 	p_course_id entity_id,
-	p_counts_toward_budget BOOLEAN,
 	p_disregard_course_ids TEXT[],
 	p_accept TEXT[]
 )
@@ -301,7 +298,7 @@ BEGIN
 			'period_id', v.period_id,
 			'detail', v.detail)), '[]'::JSONB)
 	FROM enrollment_violations(p_student_id, p_course_id,
-		p_counts_toward_budget, p_disregard_course_ids) v
+		p_disregard_course_ids) v
 	WHERE NOT (v.code = ANY (COALESCE(p_accept, '{}'))));
 END;
 $$;
@@ -341,8 +338,7 @@ BEGIN ATOMIC
 SELECT COALESCE(jsonb_agg(a.u ORDER BY e.student_id, a.ord), '[]'::JSONB)
 FROM enrollments e
 CROSS JOIN LATERAL jsonb_array_elements(unaccepted_violations(
-	e.student_id, p_course_id, e.counts_toward_budget,
-	'{}', p_accept)) WITH ORDINALITY AS a (u, ord)
+	e.student_id, p_course_id, '{}', p_accept)) WITH ORDINALITY AS a (u, ord)
 WHERE e.course_id = p_course_id
 	AND a.u->>'rule' = ANY (p_rules);
 END;
@@ -362,8 +358,7 @@ BEGIN ATOMIC
 SELECT COALESCE(jsonb_agg(a.u ORDER BY e.course_id, a.ord), '[]'::JSONB)
 FROM enrollments e
 CROSS JOIN LATERAL jsonb_array_elements(unaccepted_violations(
-	p_student_id, e.course_id, e.counts_toward_budget,
-	'{}', p_accept)) WITH ORDINALITY AS a (u, ord)
+	p_student_id, e.course_id, '{}', p_accept)) WITH ORDINALITY AS a (u, ord)
 WHERE e.student_id = p_student_id
 	AND a.u->>'rule' = ANY (p_rules);
 END;
@@ -390,18 +385,16 @@ SELECT COALESCE(jsonb_agg(a.u ORDER BY a.ord), '[]'::JSONB)
 FROM (SELECT min(e.course_id) AS course_id
 	FROM enrollments e
 	WHERE e.student_id = p_student_id
-		AND e.counts_toward_budget
 	HAVING count(*) > 0) c
 CROSS JOIN LATERAL jsonb_array_elements(unaccepted_violations(
-	p_student_id, c.course_id, TRUE,
-	'{}', p_accept)) WITH ORDINALITY AS a (u, ord)
+	p_student_id, c.course_id, '{}', p_accept)) WITH ORDINALITY AS a (u, ord)
 WHERE a.u->>'rule' = 'budget';
 END;
 
 -- The student path's judgement of taking p_course_id
 -- while giving up p_old_course_ids (empty for a plain enroll):
 -- invite-only (YKG02), the window (YKG01),
--- the rows given up must exist (P0002) and be droppable (YKG03),
+-- the rows given up must exist (P0002),
 -- then no violations are tolerated (YKV01), students accepting nothing.
 -- Read-only, so self_enroll and self_swap run it twice:
 -- first without locks, so that a refusal, which writes nothing,
@@ -444,23 +437,15 @@ BEGIN
 	WHERE NOT EXISTS (SELECT 1
 		FROM enrollments e
 		WHERE e.student_id = p_student_id
-			AND e.course_id = u
-			AND e.student_droppable)
+			AND e.course_id = u)
 	LIMIT 1;
 	IF v_bad IS NOT NULL THEN
-		IF EXISTS (SELECT 1 FROM enrollments e
-			WHERE e.student_id = p_student_id AND e.course_id = v_bad)
-		THEN
-			RAISE EXCEPTION 'enrollment of % in % is not droppable',
-				p_student_id, v_bad
-				USING ERRCODE = 'YKG03';
-		END IF;
 		RAISE EXCEPTION 'no enrollment of % in %', p_student_id, v_bad
 			USING ERRCODE = 'P0002';
 	END IF;
 
 	PERFORM raise_unaccepted(unaccepted_violations(
-		p_student_id, p_course_id, TRUE, p_old_course_ids, '{}'));
+		p_student_id, p_course_id, p_old_course_ids, '{}'));
 END;
 $$;
 
@@ -498,16 +483,15 @@ BEGIN
 
 	PERFORM judge_self_enrollment(p_student_id, '{}', p_course_id);
 
-	INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget)
-	VALUES (p_student_id, p_course_id, TRUE, TRUE);
+	INSERT INTO enrollments (student_id, course_id, policy)
+	VALUES (p_student_id, p_course_id, 'Own pick');
 END;
 $$;
 
 -- A student drops their own enrollment.
--- Gates: window open (YKG01);
--- the row must exist (P0002) and be student_droppable
--- (YKG03: not droppable).
+-- Gates: window open (YKG01); the row must exist (P0002).
+-- Students may drop any of their enrollments regardless of policy,
+-- returning the course's periods to their budget.
 CREATE FUNCTION self_drop(
 	p_student_id localpart,
 	p_course_id entity_id
@@ -516,7 +500,7 @@ RETURNS void
 LANGUAGE plpgsql
 AS $$
 DECLARE
-	v_droppable BOOLEAN;
+	v_deleted BIGINT;
 BEGIN
 	PERFORM lock_courses(ARRAY[p_course_id]);
 	PERFORM lock_students(ARRAY[p_student_id]);
@@ -531,22 +515,14 @@ BEGIN
 			USING ERRCODE = 'YKG01';
 	END IF;
 
-	SELECT e.student_droppable INTO v_droppable
-	FROM enrollments e
-	WHERE e.student_id = p_student_id AND e.course_id = p_course_id;
-	IF NOT FOUND THEN
+	DELETE FROM enrollments
+	WHERE student_id = p_student_id AND course_id = p_course_id;
+	GET DIAGNOSTICS v_deleted = ROW_COUNT;
+	IF v_deleted = 0 THEN
 		RAISE EXCEPTION 'no enrollment of % in %',
 			p_student_id, p_course_id
 			USING ERRCODE = 'P0002';
 	END IF;
-	IF NOT v_droppable THEN
-		RAISE EXCEPTION 'enrollment of % in % is not droppable',
-			p_student_id, p_course_id
-			USING ERRCODE = 'YKG03';
-	END IF;
-
-	DELETE FROM enrollments
-	WHERE student_id = p_student_id AND course_id = p_course_id;
 END;
 $$;
 
@@ -580,14 +556,14 @@ BEGIN
 	DELETE FROM enrollments
 	WHERE student_id = p_student_id
 		AND course_id = ANY (p_old_course_ids);
-	INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget)
-	VALUES (p_student_id, p_course_id, TRUE, TRUE);
+	INSERT INTO enrollments (student_id, course_id, policy)
+	VALUES (p_student_id, p_course_id, 'Own pick');
 END;
 $$;
 
 -- An administrator places a set of students into one course.
--- No gates; the policy bits apply uniformly to the batch.
+-- No gates; p_policy applies uniformly to the batch (defaulting to
+-- 'Admin added' when omitted).
 -- Students are walked in the caller's order,
 -- each judged against the world as it stands,
 -- including rows inserted for earlier elements,
@@ -595,35 +571,53 @@ $$;
 -- (a clash cannot be: one call places into one course,
 -- and a student named twice is the primary key's 23505);
 -- with contested seats, earlier elements win.
+-- When a student is named in p_raise_capacity_students and the course
+-- is capped and full, max_students is raised just enough to fit that
+-- student before judging them — atomically inside the same course lock,
+-- so an unaccepted violation on another rule rolls the raise back too.
 -- Rows are inserted even when violating:
 -- the final raise aborts the whole transaction,
 -- so either every row stands or none does.
 CREATE FUNCTION place_enrollments(
 	p_course_id entity_id,
 	p_student_ids TEXT[],
-	p_student_droppable BOOLEAN,
-	p_counts_toward_budget BOOLEAN,
-	p_accept TEXT[]
+	p_policy enrollment_policy,
+	p_accept TEXT[],
+	p_raise_capacity_students TEXT[] DEFAULT '{}'
 )
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 DECLARE
 	v_student TEXT;
+	v_max count_value;
+	v_enrolled BIGINT;
 	v_unaccepted JSONB := '[]'::JSONB;
 BEGIN
 	PERFORM lock_courses(ARRAY[p_course_id]);
 	PERFORM lock_students(p_student_ids);
 
+	SELECT c.max_students INTO v_max
+	FROM courses c WHERE c.id = p_course_id;
+
 	FOREACH v_student IN ARRAY p_student_ids LOOP
+		IF v_max IS NOT NULL
+			AND v_student = ANY (COALESCE(p_raise_capacity_students, '{}'))
+		THEN
+			SELECT count(*) INTO v_enrolled
+			FROM enrollments e WHERE e.course_id = p_course_id;
+
+			IF v_enrolled >= v_max THEN
+				v_max := v_enrolled + 1;
+				UPDATE courses SET max_students = v_max
+				WHERE id = p_course_id;
+			END IF;
+		END IF;
+
 		v_unaccepted := v_unaccepted || unaccepted_violations(
-			v_student, p_course_id, p_counts_toward_budget,
-			'{}', p_accept);
-		INSERT INTO enrollments
-			(student_id, course_id,
-			 student_droppable, counts_toward_budget)
-		VALUES (v_student, p_course_id,
-			p_student_droppable, p_counts_toward_budget);
+			v_student, p_course_id, '{}', p_accept);
+		INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES (v_student, p_course_id, COALESCE(p_policy, 'Admin added'));
 	END LOOP;
 
 	PERFORM raise_unaccepted(v_unaccepted);
@@ -663,22 +657,12 @@ BEGIN
 END;
 $$;
 
--- An administrator changes the policy of enrollments that already
+-- An administrator changes the policy label of enrollments that already
 -- exist, in one course, without disturbing the seats.
 --
--- The alternative is remove-then-place, which is two operations for
--- one intention: it gives up the seat in between, so a full course
--- can lose it to somebody else, and a refusal on the second half
--- leaves the student out of a course they were in.
---
--- The two bits differ in what they can break, and the accept list
--- reflects only the one that can:
---   student_droppable     binds students, is no rule's input,
---                         and re-judges nobody
---   counts_toward_budget  is the budget rule's input, so turning it
---                         on can put a student over their cap
--- Nothing else moves, so no other rule is re-judged: the same
--- students hold the same seats in the same periods as before.
+-- All three policy labels charge the budget, count toward requirements
+-- and remain droppable by students, so relabelling is no rule's input
+-- and takes no accept list.
 --
 -- Every named enrollment must already exist (P0002). This is not an
 -- upsert: placing and re-policying are different intentions, and
@@ -686,28 +670,18 @@ $$;
 CREATE FUNCTION set_enrollment_policy(
 	p_course_id entity_id,
 	p_student_ids TEXT[],
-	p_student_droppable BOOLEAN,
-	p_counts_toward_budget BOOLEAN,
-	p_accept TEXT[]
+	p_policy enrollment_policy
 )
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 DECLARE
-	v_student TEXT;
 	v_present BIGINT;
 	v_wanted BIGINT;
-	v_moved TEXT[];
-	v_unaccepted JSONB := '[]'::JSONB;
 BEGIN
 	PERFORM lock_courses(ARRAY[p_course_id]);
 	PERFORM lock_students(p_student_ids);
 
-	-- Existence is checked against what is there, not against what
-	-- the update touched. Those used to be the same number, which is
-	-- why the update could report both facts at once; now that a row
-	-- already holding the requested policy is left alone, an
-	-- unchanged row would look like a missing one.
 	SELECT count(*) INTO v_present
 	FROM enrollments e
 	WHERE e.course_id = p_course_id
@@ -722,45 +696,10 @@ BEGIN
 			USING ERRCODE = 'P0002';
 	END IF;
 
-	-- Whose budget bit is about to turn on.
-	--
-	-- Read before the update, because the transition is what matters
-	-- and only the old value can tell us there was one. Postgres 18
-	-- would allow RETURNING OLD; on 17 the set has to be taken first.
-	--
-	-- Scoping matters twice over. The write is declarative, so
-	-- re-saving the same policy must be a no-op; and per-write rule
-	-- scoping says a rule is judged only when the write moved one of
-	-- that rule's inputs. Judging every row the statement touched
-	-- conflates both with a third thing — the droppable bit, which is
-	-- no rule's input at all. Flipping only that on a student whose
-	-- enrollments were already over an accepted cap would re-run the
-	-- budget rule and refuse a write that cannot affect it.
-	--
-	-- Only FALSE -> TRUE can tighten the sum. Turning the bit off
-	-- relaxes it, and leaving it alone changes nothing.
-	SELECT array_agg(DISTINCT e.student_id::TEXT)
-	INTO v_moved
-	FROM enrollments e
-	WHERE p_counts_toward_budget
-		AND e.course_id = p_course_id
-		AND e.student_id = ANY (p_student_ids)
-		AND NOT e.counts_toward_budget;
-
 	UPDATE enrollments e
-	SET student_droppable = p_student_droppable,
-		counts_toward_budget = p_counts_toward_budget
+	SET policy = p_policy
 	WHERE e.course_id = p_course_id
 		AND e.student_id = ANY (p_student_ids)
-		AND (e.student_droppable, e.counts_toward_budget)
-			IS DISTINCT FROM
-			(p_student_droppable, p_counts_toward_budget);
-
-	FOREACH v_student IN ARRAY COALESCE(v_moved, ARRAY[]::TEXT[]) LOOP
-		v_unaccepted := v_unaccepted
-			|| student_budget_violation(v_student, p_accept);
-	END LOOP;
-
-	PERFORM raise_unaccepted(v_unaccepted);
+		AND e.policy IS DISTINCT FROM p_policy;
 END;
 $$;

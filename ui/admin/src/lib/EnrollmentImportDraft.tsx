@@ -4,11 +4,13 @@
 // whole file aside. Either way what is set aside waits as a draft on
 // the Enrollments page, so nothing is lost by walking away.
 //
-// A decision is about rows: which of the file's rows to leave out.
+// A decision is about rows: which of the file's rows to leave out, and
+// for full courses whether to raise capacity to fit the kept rows.
 // What is accepted follows from that — every violation whose rows all
-// stay is sent back as accepted, and one whose row was left out no
-// longer arises. A row can appear in more than one conflict; leaving it
-// out in any of them leaves it out.
+// stay is sent back as accepted (except capacity where capacity is
+// being raised), and one whose row was left out no longer arises. A
+// row can appear in more than one conflict; leaving it out in any of
+// them leaves it out.
 //
 // A conflict left without a choice is decided later: its rows are left
 // out for now, the server keeps them, the Enrollments page offers to
@@ -35,7 +37,12 @@ interface Props {
 	courseLabel: (id: string) => string
 	studentName: (studentID: string) => string
 	copyAddresses: (studentIDs: string[]) => void
-	upload: (drop: string[], accept: string[], later: string[]) => void
+	upload: (
+		drop: string[],
+		accept: string[],
+		later: string[],
+		raiseCapacity: string[],
+	) => void
 	// Closed without uploading, by the button, Escape or the backdrop:
 	// the whole file is kept as a draft.
 	hold: () => void
@@ -44,11 +51,14 @@ interface Props {
 interface Option {
 	label: string
 	drop: string[]
+	raiseCapacity?: string[]
 }
 
 interface Conflict {
 	key: string
 	studentID: string
+	isClash: boolean
+	hasCapacity: boolean
 	violations: ImportViolation[]
 	options: Option[]
 }
@@ -74,11 +84,32 @@ export function EnrollmentImportDraft({
 	upload,
 	hold,
 }: Props): ReactElement {
-	// Drop stays last in every list: "Drop all" relies on it.
-	function optionsFor(v: ImportViolation, studentID: string): Option[] {
-		const here = row(v.course_id, studentID)
-		const other = v.other_course_id
-		if (v.rule !== "clash" || other === null) {
+	// Drop stays last in every list: "Drop all" and undecided rows rely on it.
+	function optionsFor(
+		violations: ImportViolation[],
+		studentID: string,
+	): Option[] {
+		const first = violations[0]
+		if (first === undefined) {
+			return []
+		}
+		const here = row(first.course_id, studentID)
+		const other = first.other_course_id
+		if (first.rule !== "clash" || other === null) {
+			const hasCapacity = violations.some(
+				(v): boolean => v.rule === "capacity",
+			)
+			if (hasCapacity) {
+				return [
+					{
+						label: "Keep and raise capacity",
+						drop: [],
+						raiseCapacity: [here],
+					},
+					{ label: "Keep without raising capacity", drop: [] },
+					{ label: "Drop", drop: [here] },
+				]
+			}
 			return [
 				{ label: "Keep", drop: [] },
 				{ label: "Drop", drop: [here] },
@@ -86,8 +117,11 @@ export function EnrollmentImportDraft({
 		}
 		if (holds(studentID, other)) {
 			return [
-				{ label: `Keep ${courseLabel(v.course_id)} anyway`, drop: [] },
-				{ label: `Drop ${courseLabel(v.course_id)}`, drop: [here] },
+				{
+					label: `Keep ${courseLabel(first.course_id)} anyway`,
+					drop: [],
+				},
+				{ label: `Drop ${courseLabel(first.course_id)}`, drop: [here] },
 			]
 		}
 		const there = row(other, studentID)
@@ -95,7 +129,7 @@ export function EnrollmentImportDraft({
 		// later: a student on two teams that share a slot is placed in
 		// both, and the coaches split the sessions between them.
 		return [
-			{ label: `Keep ${courseLabel(v.course_id)}`, drop: [there] },
+			{ label: `Keep ${courseLabel(first.course_id)}`, drop: [there] },
 			{ label: `Keep ${courseLabel(other)}`, drop: [here] },
 			{ label: "Keep both anyway", drop: [] },
 			{ label: "Drop both", drop: [here, there] },
@@ -103,26 +137,43 @@ export function EnrollmentImportDraft({
 	}
 
 	// One conflict per clashing pair of courses, however many periods
-	// they share, and one per row for every other rule.
-	const byKey = new Map<string, Conflict>()
+	// they share, and one per row for every other rule. Options are
+	// built after grouping so a row carrying both capacity and another
+	// rule still gets the capacity option.
+	const grouped = new Map<
+		string,
+		{ key: string; studentID: string; violations: ImportViolation[] }
+	>()
 	for (const v of check.violations) {
 		const studentID = v.student_id ?? ""
 		const key = conflictKey(v)
-		const conflict = byKey.get(key)
-		if (conflict !== undefined) {
-			conflict.violations.push(v)
+		const existing = grouped.get(key)
+		if (existing !== undefined) {
+			existing.violations.push(v)
 			continue
 		}
-		byKey.set(key, {
-			key,
-			studentID,
-			violations: [v],
-			options: optionsFor(v, studentID),
-		})
+		grouped.set(key, { key, studentID, violations: [v] })
 	}
-	const conflicts = [...byKey.values()].sort((a, b): number =>
-		a.studentID.localeCompare(b.studentID),
-	)
+	const conflicts: Conflict[] = [...grouped.values()]
+		.map((g): Conflict => {
+			const isClash = g.violations.some(
+				(v): boolean =>
+					v.rule === "clash" && v.other_course_id !== null,
+			)
+			const hasCapacity = g.violations.some(
+				(v): boolean => v.rule === "capacity",
+			)
+			return {
+				...g,
+				isClash,
+				hasCapacity,
+				options: optionsFor(g.violations, g.studentID),
+			}
+		})
+		.sort((a, b): number => a.studentID.localeCompare(b.studentID))
+
+	const hasClashes = conflicts.some((c): boolean => c.isClash)
+	const hasCapacity = conflicts.some((c): boolean => c.hasCapacity)
 
 	// Chosen option index per conflict key.
 	const [choices, setChoices] = useState<Record<string, number>>({})
@@ -130,6 +181,29 @@ export function EnrollmentImportDraft({
 	const decided = conflicts.filter(
 		(c): boolean => choices[c.key] !== undefined,
 	).length
+
+	function keepAllClashes(): void {
+		const next: Record<string, number> = { ...choices }
+		for (const c of conflicts) {
+			if (!c.isClash) continue
+			const keepIndex = c.options.findIndex(
+				(option): boolean => option.drop.length === 0,
+			)
+			if (keepIndex !== -1) {
+				next[c.key] = keepIndex
+			}
+		}
+		setChoices(next)
+	}
+
+	function keepAllFullAndRaise(): void {
+		const next: Record<string, number> = { ...choices }
+		for (const c of conflicts) {
+			if (!c.hasCapacity) continue
+			next[c.key] = 0
+		}
+		setChoices(next)
+	}
 
 	function dropAll(): void {
 		const next: Record<string, number> = {}
@@ -145,6 +219,7 @@ export function EnrollmentImportDraft({
 			check.unknown.map((u): string => row(u.course_id, u.student_id)),
 		)
 		const later = new Set<string>()
+		const raiseCapacity = new Set<string>()
 		for (const c of conflicts) {
 			const chosen = choices[c.key]
 			if (chosen === undefined) {
@@ -157,26 +232,38 @@ export function EnrollmentImportDraft({
 				}
 				continue
 			}
-			for (const d of c.options[chosen]?.drop ?? []) {
+			const opt = c.options[chosen]
+			for (const d of opt?.drop ?? []) {
 				drop.add(d)
+			}
+			for (const rc of opt?.raiseCapacity ?? []) {
+				raiseCapacity.add(rc)
 			}
 		}
 		// Dropped in one conflict and set aside in another is dropped:
 		// there is nothing left to decide about a row already let go.
 		for (const d of drop) {
 			later.delete(d)
+			raiseCapacity.delete(d)
+		}
+		for (const l of later) {
+			raiseCapacity.delete(l)
 		}
 		const accept = check.violations
 			.filter((v): boolean => {
 				const studentID = v.student_id ?? ""
-				const rows = [row(v.course_id, studentID)]
+				const here = row(v.course_id, studentID)
+				if (v.rule === "capacity" && raiseCapacity.has(here)) {
+					return false
+				}
+				const rows = [here]
 				if (v.other_course_id !== null) {
 					rows.push(row(v.other_course_id, studentID))
 				}
 				return rows.every((r): boolean => !drop.has(r) && !later.has(r))
 			})
 			.map((v): string => v.code)
-		upload([...drop], accept, [...later])
+		upload([...drop], accept, [...later], [...raiseCapacity])
 	}
 
 	return (
@@ -215,6 +302,26 @@ export function EnrollmentImportDraft({
 							>
 								Copy all their email addresses
 							</Button>
+							{hasClashes && (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={keepAllClashes}
+								>
+									Keep all clashes
+								</Button>
+							)}
+							{hasCapacity && (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={keepAllFullAndRaise}
+								>
+									Keep all full &amp; raise capacity
+								</Button>
+							)}
 							<Button
 								type="button"
 								variant="outline"

@@ -114,8 +114,7 @@ describe("admin", (): void => {
 				data: {
 					course_id: "CH",
 					student_ids: [subjects.alice],
-					student_droppable: true,
-					counts_toward_budget: true,
+					policy: "Admin added",
 					accept: [],
 				},
 			})
@@ -810,8 +809,7 @@ describe("admin", (): void => {
 			data: {
 				course_id: "BB",
 				student_ids: [subjects.alice, subjects.bob],
-				student_droppable: true,
-				counts_toward_budget: true,
+				policy: "Admin added",
 				accept: [],
 			},
 		})
@@ -1168,8 +1166,7 @@ describe("admin", (): void => {
 			data: {
 				course_id: "CH",
 				student_ids: [subjects.alice],
-				student_droppable: true,
-				counts_toward_budget: true,
+				policy: "Pre-coded",
 			},
 		})
 
@@ -1238,11 +1235,10 @@ describe("admin", (): void => {
 			VALUES ('2VSWIM', 'Swimming', '', 10, FALSE, '', '', '', 'Year', '', 'SPORT');
 			INSERT INTO students (id, name, grade_id, legal_sex)
 			VALUES ('test.teacher', 'Test Teacher', 'Y9', 'X');
-			INSERT INTO enrollments (student_id, course_id, student_droppable,
-				counts_toward_budget) VALUES
-				('${subjects.alice}', 'CH', TRUE, FALSE),
-				('${subjects.alice}', '2VSWIM', FALSE, TRUE),
-				('test.teacher', 'CH', FALSE, FALSE);
+			INSERT INTO enrollments (student_id, course_id, policy) VALUES
+				('${subjects.alice}', 'CH', 'Own pick'),
+				('${subjects.alice}', '2VSWIM', 'Admin added'),
+				('test.teacher', 'CH', 'Admin added');
 		`)
 
 		try {
@@ -1282,30 +1278,29 @@ describe("admin", (): void => {
 					).json()) as Array<{
 						student_id: string
 						course_id: string
-						student_droppable: boolean
-						counts_toward_budget: boolean
+						policy: string
 					}>
 				)
 					.map(
 						(e): string =>
-							`${e.student_id}:${e.course_id}:${String(e.student_droppable)}:${String(e.counts_toward_budget)}`,
+							`${e.student_id}:${e.course_id}:${e.policy}`,
 					)
 					.sort()
 
 			await reimport()
 			assert.deepEqual(await held(), [
-				`${subjects.alice}:2VSWIM:false:true`,
-				`${subjects.alice}:CH:true:false`,
-				"test.teacher:CH:false:false",
+				`${subjects.alice}:2VSWIM:Admin added`,
+				`${subjects.alice}:CH:Own pick`,
+				"test.teacher:CH:Admin added",
 			])
 
-			// Gone from CCA, they come back droppable; the staff test
+			// Gone from CCA, they come back Pre-coded; the staff test
 			// account was never in the file.
 			stack.exec("DELETE FROM enrollments")
 			await reimport()
 			assert.deepEqual(await held(), [
-				`${subjects.alice}:2VSWIM:true:false`,
-				`${subjects.alice}:CH:true:false`,
+				`${subjects.alice}:2VSWIM:Pre-coded`,
+				`${subjects.alice}:CH:Pre-coded`,
 			])
 		} finally {
 			stack.exec(`
@@ -1330,7 +1325,7 @@ describe("admin", (): void => {
 				name,
 				mimeType: "text/csv",
 				buffer: Buffer.from(
-					`course_id,student_id,student_droppable,counts_toward_budget
+					`course_id,student_id,policy
 ${csv}`,
 				),
 			})
@@ -1351,7 +1346,7 @@ ${csv}`,
 				.map((e): string => `${e.student_id}:${e.course_id}`)
 				.sort()
 
-		await upload("clean.csv", `CH,${subjects.bob},true,true\n`)
+		await upload("clean.csv", `CH,${subjects.bob},Pre-coded\n`)
 		await page.getByRole("cell", { name: subjects.bob }).first().waitFor()
 		assert.equal(
 			await page.getByRole("dialog").count(),
@@ -1362,10 +1357,10 @@ ${csv}`,
 
 		await upload(
 			"conflicts.csv",
-			`BB,${subjects.alice},true,true\n` +
-				`BK,${subjects.alice},true,true\n` +
-				`CH,${subjects.alice},true,true\n` +
-				"CH,s9999,true,true\n",
+			`BB,${subjects.alice},Pre-coded\n` +
+				`BK,${subjects.alice},Pre-coded\n` +
+				`CH,${subjects.alice},Pre-coded\n` +
+				"CH,s9999,Pre-coded\n",
 		)
 		const dialog = page.getByRole("dialog")
 		await dialog.getByText("1 conflict in this file").waitFor()
@@ -1419,10 +1414,10 @@ ${csv}`,
 			name: "teams.csv",
 			mimeType: "text/csv",
 			buffer: Buffer.from(
-				`course_id,student_id,student_droppable,counts_toward_budget
-BB,${subjects.alice},true,true
-BK,${subjects.alice},true,true
-CH,${subjects.bob},true,true
+				`course_id,student_id,policy
+BB,${subjects.alice},Pre-coded
+BK,${subjects.alice},Pre-coded
+CH,${subjects.bob},Pre-coded
 `,
 			),
 		})
@@ -1514,10 +1509,10 @@ CH,${subjects.bob},true,true
 			name: "teams.csv",
 			mimeType: "text/csv",
 			buffer: Buffer.from(
-				`course_id,student_id,student_droppable,counts_toward_budget
-BB,${subjects.alice},true,true
-BK,${subjects.alice},true,true
-CH,${subjects.bob},true,true
+				`course_id,student_id,policy
+BB,${subjects.alice},Pre-coded
+BK,${subjects.alice},Pre-coded
+CH,${subjects.bob},Pre-coded
 `,
 			),
 		})
@@ -1588,11 +1583,11 @@ CH,${subjects.bob},true,true
 			name: "teams.csv",
 			mimeType: "text/csv",
 			buffer: Buffer.from(
-				`course_id,student_id,student_droppable,counts_toward_budget
-BB,${subjects.alice},true,true
-BK,${subjects.alice},true,true
-CH,${subjects.bob},true,true
-CH,s9999,true,true
+				`course_id,student_id,policy
+BB,${subjects.alice},Pre-coded
+BK,${subjects.alice},Pre-coded
+CH,${subjects.bob},Pre-coded
+CH,s9999,Pre-coded
 `,
 			),
 		})
@@ -1694,8 +1689,7 @@ CH,s9999,true,true
 			data: {
 				course_id: "CH",
 				student_ids: [subjects.alice],
-				student_droppable: true,
-				counts_toward_budget: true,
+				policy: "Pre-coded",
 			},
 		})
 
@@ -1841,9 +1835,8 @@ CH,s9999,true,true
 			await page.goto("/admin/#/enrollments?q=course:CH")
 			const enrollment = page.locator("tr", { hasText: subjects.alice })
 			await enrollment.waitFor()
-			// Placed with the defaults, droppable and counted toward the
-			// budget, which this table calls an own pick.
-			assert.match(await enrollment.innerText(), /\bOwn pick\b/)
+			// Staff placements default to Admin added.
+			assert.match(await enrollment.innerText(), /\bAdmin added\b/)
 
 			await page.goto("/admin/#/courses")
 			await row
@@ -1893,8 +1886,7 @@ CH,s9999,true,true
 				data: {
 					course_id: "CH",
 					student_ids: [subjects.alice],
-					student_droppable: true,
-					counts_toward_budget: false,
+					policy: "Admin added",
 					accept: [],
 				},
 			})
@@ -2084,6 +2076,162 @@ CH,s9999,true,true
 			)
 		} finally {
 			stack.exec("DELETE FROM students WHERE id LIKE 's91__'")
+		}
+	})
+
+	// P2: Keep all clashes at once, and raise a full course's capacity
+	// to fit kept rows during import, landing rows as Pre-coded.
+	it("keeps all clashes at once and raises capacity for full courses during import", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const page = await adminPage("#/enrollments")
+		const origCap = (
+			(await (
+				await page.request.get("/admin/api/courses")
+			).json()) as SeededCourse[]
+		).find((c): boolean => c.id === "BB")?.max_students
+
+		stack.exec("UPDATE courses SET max_students = 1 WHERE id = 'BB'")
+
+		try {
+			await page.getByText("Data tools", { exact: true }).click()
+			await page.getByLabel("Import CSV or XLSX").setInputFiles({
+				name: "precoded.csv",
+				mimeType: "text/csv",
+				buffer: Buffer.from(
+					`course_id,student_id,policy
+BB,${subjects.alice},
+BK,${subjects.alice},
+BB,${subjects.bob},
+BK,${subjects.bob},
+`,
+				),
+			})
+			await page
+				.getByRole("button", { name: "Import into enrollments" })
+				.click()
+
+			const dialog = page.getByRole("dialog")
+			await dialog.getByText("3 conflicts in this file").waitFor()
+
+			// One click keeps every clash; one click raises capacity for
+			// every full-course row.
+			await dialog
+				.getByRole("button", { name: "Keep all clashes" })
+				.click()
+			await dialog
+				.getByRole("button", {
+					name: "Keep all full & raise capacity",
+				})
+				.click()
+			await dialog.getByText("3 of 3 decided", { exact: true }).waitFor()
+			await dialog.getByRole("button", { name: "Upload" }).click()
+			await dialog.waitFor({ state: "detached" })
+			await page
+				.getByText(/Imported precoded\.csv into enrollments/)
+				.waitFor()
+
+			const enrollments = (await (
+				await page.request.get("/admin/api/enrollments")
+			).json()) as Array<{
+				student_id: string
+				course_id: string
+				policy: string
+			}>
+			assert.equal(enrollments.length, 4)
+			for (const e of enrollments) {
+				assert.equal(e.policy, "Pre-coded")
+			}
+
+			const courses = (await (
+				await page.request.get("/admin/api/courses")
+			).json()) as SeededCourse[]
+			assert.equal(
+				courses.find((c): boolean => c.id === "BB")?.max_students,
+				2,
+				"BB capacity should have been raised to fit both kept students",
+			)
+		} finally {
+			stack.exec(
+				"DELETE FROM enrollments WHERE course_id IN ('BB', 'BK')",
+			)
+			stack.exec(
+				`UPDATE courses SET max_students = ${origCap === null || origCap === undefined ? "NULL" : String(origCap)} WHERE id = 'BB'`,
+			)
+		}
+	})
+
+	// P2: Manual placement into a full course offers to raise capacity
+	// right from the confirmation dialog.
+	it("offers to raise capacity when manually placing into a full course", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		const page = await adminPage("#/enrollments")
+		const origCap = (
+			(await (
+				await page.request.get("/admin/api/courses")
+			).json()) as SeededCourse[]
+		).find((c): boolean => c.id === "CH")?.max_students
+
+		stack.exec("UPDATE courses SET max_students = 1 WHERE id = 'CH'")
+		await page.request.post("/admin/api/enrollments", {
+			data: {
+				course_id: "CH",
+				student_ids: [subjects.alice],
+				policy: "Pre-coded",
+			},
+		})
+
+		try {
+			await page.reload()
+			const students = page.getByLabel("Students", { exact: true })
+			const course = page.getByLabel("Course", { exact: true })
+			await students.waitFor()
+			await page
+				.getByText("Loading students…")
+				.waitFor({ state: "detached" })
+
+			await students.fill(subjects.bob)
+			await students.press("Enter")
+			await course.fill("CH")
+			await page.getByRole("option", { name: /Chess/ }).click()
+			await page.getByRole("button", { name: "Place 1 student" }).click()
+
+			const dialog = page.getByRole("dialog", {
+				name: /This would break 1 rule/,
+			})
+			await dialog.waitFor()
+			await dialog
+				.getByRole("button", { name: "Continue & raise capacity" })
+				.click()
+			await dialog.waitFor({ state: "detached" })
+			await page.getByText("Placed 1 student in Chess.").waitFor()
+
+			const courses = (await (
+				await page.request.get("/admin/api/courses")
+			).json()) as SeededCourse[]
+			assert.equal(
+				courses.find((c): boolean => c.id === "CH")?.max_students,
+				2,
+			)
+
+			const enrollments = (await (
+				await page.request.get("/admin/api/enrollments")
+			).json()) as Array<{
+				student_id: string
+				course_id: string
+				policy: string
+			}>
+			const bob = enrollments.find(
+				(e): boolean =>
+					e.student_id === subjects.bob && e.course_id === "CH",
+			)
+			assert.equal(bob?.policy, "Admin added")
+		} finally {
+			stack.exec("DELETE FROM enrollments WHERE course_id = 'CH'")
+			stack.exec(
+				`UPDATE courses SET max_students = ${origCap === null || origCap === undefined ? "NULL" : String(origCap)} WHERE id = 'CH'`,
+			)
 		}
 	})
 })

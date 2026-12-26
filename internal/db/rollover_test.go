@@ -258,8 +258,8 @@ func TestCancellingOneCourseAndResettingThemAllDifferDeliberately(t *testing.T) 
 		}
 
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-			 VALUES ('s1', $1, true, true)`, courseID); err != nil {
+			`INSERT INTO enrollments (student_id, course_id, policy)
+			 VALUES ('s1', $1, 'Own pick')`, courseID); err != nil {
 			t.Fatalf("enroll into %s: %v", courseID, err)
 		}
 	}

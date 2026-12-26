@@ -24,7 +24,7 @@ func TestNilArraysReadAsEmpty(t *testing.T) {
 	// nil disregard: the clash must still be found.
 	rows, err := q.EnrollmentViolations(ctx, db.EnrollmentViolationsParams{
 		PStudentID: "s1", PCourseID: "ARTMON",
-		PCountsTowardBudget: false, PDisregardCourseIds: nil,
+		PDisregardCourseIds: nil,
 	})
 	if err != nil {
 		t.Fatalf("EnrollmentViolations: %v", err)

@@ -22,10 +22,10 @@ export function AddCourseStudent({
 	const data = useAdminData()
 	const uid = useId()
 
-	function runAccepting(
-		action: (accept: string[]) => Promise<void>,
+	function runPlacing(
+		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
 	): Promise<boolean> {
-		return data.runAccepting(action, "enrollments", "courses")
+		return data.runPlacing(action, "enrollments", "courses")
 	}
 
 	return (
@@ -46,7 +46,7 @@ export function AddCourseStudent({
 				courses={data.courses}
 				course={course}
 				busy={data.busy}
-				runAccepting={runAccepting}
+				runPlacing={runPlacing}
 			/>
 		</Dialog>
 	)

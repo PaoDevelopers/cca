@@ -138,21 +138,21 @@ func TestUpsertChangedFieldScoping(t *testing.T) {
 
 	// Standing accepted sins: s1 in Y9ONLY, GIRLS, and TWICE;
 	// s2 (M) in GIRLS with an accepted sex violation.
-	place := func(course, student string, charging bool, accept ...string) {
+	place := func(course, student string, accept ...string) {
 		t.Helper()
 
 		if err := q.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
 			PCourseID: course, PStudentIds: []string{student},
-			PStudentDroppable: true, PCountsTowardBudget: charging,
+			PPolicy: db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyAdminadded, Valid: true},
 			PAccept: accept,
 		}); err != nil {
 			t.Fatalf("place %s/%s: %v", course, student, err)
 		}
 	}
-	place("Y9ONLY", "s1", false)
-	place("GIRLS", "s1", false)
-	place("GIRLS", "s2", false, "legal_sex:s2:GIRLS")
-	place("TWICE", "s1", true)
+	place("Y9ONLY", "s1")
+	place("GIRLS", "s1")
+	place("GIRLS", "s2", "legal_sex:s2:GIRLS")
+	place("TWICE", "s1")
 
 	// An unchanged re-import must not resurface s2's accepted sin,
 	// and a pure name change must not either.
@@ -359,8 +359,8 @@ func TestUpsertStudentsDoesNotJudgeABudgetTheMoveCannotMove(t *testing.T) {
 			('TWICE', 'MON1'), ('TWICE', 'TUE1');
 		INSERT INTO students (id, name, grade_id, legal_sex) VALUES
 			('s1', 'Student One', 'Y9', 'F');
-		INSERT INTO enrollments (student_id, course_id, student_droppable,
-			counts_toward_budget) VALUES ('s1', 'TWICE', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1', 'TWICE', 'Own pick')`)
 
 	ctx := context.Background()
 
@@ -403,8 +403,8 @@ func TestUpsertStudentsStillJudgesAMoveToATighterCap(t *testing.T) {
 			('TWICE', 'MON1'), ('TWICE', 'TUE1');
 		INSERT INTO students (id, name, grade_id, legal_sex) VALUES
 			('s1', 'Student One', 'LOOSE', 'F');
-		INSERT INTO enrollments (student_id, course_id, student_droppable,
-			counts_toward_budget) VALUES ('s1', 'TWICE', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1', 'TWICE', 'Own pick')`)
 
 	err := q.UpsertStudents(context.Background(), db.UpsertStudentsParams{
 		PIds: []string{"s1"}, PNames: []string{"Student One"},

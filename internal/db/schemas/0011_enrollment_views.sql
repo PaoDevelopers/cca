@@ -24,8 +24,7 @@ SELECT
 	s.grade_id,
 	e.course_id,
 	c.name AS course_name,
-	e.student_droppable,
-	e.counts_toward_budget
+	e.policy
 FROM enrollments e
 JOIN students s ON s.id = e.student_id
 JOIN courses c ON c.id = e.course_id;
@@ -33,9 +32,8 @@ JOIN courses c ON c.id = e.course_id;
 -- Per-student derived numbers, one row per student.
 --
 -- budgeted_periods_used is the total periods of the student's
--- counts_toward_budget enrollments;
--- a course meeting twice a week counts 2,
--- and a course with no periods yet charges 0.
+-- enrollments; a course meeting twice a week counts 2, and a course
+-- with no periods yet charges 0.
 --
 -- distinct_categories_used counts distinct categories
 -- over the student's enrollments in scheduled courses only
@@ -53,8 +51,7 @@ SELECT
 	(SELECT count(*)
 	 FROM enrollments e
 	 JOIN course_periods cp ON cp.course_id = e.course_id
-	 WHERE e.student_id = s.id
-		AND e.counts_toward_budget)::BIGINT AS budgeted_periods_used,
+	 WHERE e.student_id = s.id)::BIGINT AS budgeted_periods_used,
 	g.max_budgeted_periods,
 	(SELECT count(DISTINCT c.category_id)
 	 FROM enrollments e
@@ -137,8 +134,7 @@ SELECT
 	c.term,
 	cp.period_id,
 	p.sort_order AS period_sort_order,
-	e.student_droppable,
-	e.counts_toward_budget
+	e.policy
 FROM enrollments e
 JOIN students s ON s.id = e.student_id
 JOIN courses c ON c.id = e.course_id

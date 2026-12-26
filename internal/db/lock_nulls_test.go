@@ -53,8 +53,8 @@ func TestBatchWritesRejectNullArrays(t *testing.T) {
 
 	seedRace(t, pool, 2, 10)
 	exec(t, pool, `INSERT INTO enrollments
-		(student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'RACE', TRUE, TRUE)`)
+		(student_id, course_id, policy)
+		VALUES ('s1', 'RACE', 'Own pick')`)
 
 	ctx := context.Background()
 
@@ -75,13 +75,14 @@ func TestBatchWritesRejectNullArrays(t *testing.T) {
 	demandNullRejected(t, "set_enrollment_policy",
 		q.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
 			PCourseID: "RACE", PStudentIds: nil,
-			PStudentDroppable: false, PCountsTowardBudget: false, PAccept: nil,
+			PPolicy: db.EnrollmentPolicyAdminadded,
 		}))
 
 	demandNullRejected(t, "place_enrollments",
 		q.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
 			PCourseID: "RACE", PStudentIds: nil,
-			PStudentDroppable: true, PCountsTowardBudget: true, PAccept: nil,
+			PPolicy: db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyAdminadded, Valid: true},
+			PAccept: nil,
 		}))
 
 	// And the same for the batches that name their own rows.

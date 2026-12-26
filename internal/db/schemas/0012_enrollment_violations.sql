@@ -17,8 +17,8 @@
 -- checked by the write functions against the same read models
 -- the UI displays.
 --
--- p_counts_toward_budget is the enrollment's own bit;
--- the budget rule fires only when it is set.
+-- Every enrollment charges the student's period budget regardless of
+-- policy, so the budget rule always applies.
 -- p_disregard_course_ids lists courses being dropped
 -- in the same operation (a swap):
 -- they are excluded from clash and budget computations,
@@ -64,7 +64,6 @@
 CREATE FUNCTION enrollment_violations(
 	p_student_id localpart,
 	p_course_id entity_id,
-	p_counts_toward_budget BOOLEAN,
 	p_disregard_course_ids TEXT[]
 )
 RETURNS TABLE (
@@ -173,7 +172,6 @@ FROM (
 		FROM enrollments e
 		JOIN course_periods cp ON cp.course_id = e.course_id
 		WHERE e.student_id = p_student_id
-			AND e.counts_toward_budget
 			AND e.course_id <> p_course_id
 			AND NOT (e.course_id = ANY (COALESCE(p_disregard_course_ids, '{}')))
 	) used
@@ -183,7 +181,6 @@ FROM (
 		WHERE cp.course_id = p_course_id
 	) new
 	WHERE s.id = p_student_id
-		AND p_counts_toward_budget
 		AND used.n + new.n > g.max_budgeted_periods
 ) AS v (v_rule, v_code, v_other_course_id, v_period_id, v_detail);
 END;
@@ -214,12 +211,8 @@ END;
 -- and a held course would otherwise report its own capacity
 -- against the student occupying one of its seats.
 --
--- p_counts_toward_budget is the bit the prospective enrollment
--- would carry; the student path always passes TRUE,
--- an administrator previewing an unbudgeted placement passes FALSE.
 CREATE FUNCTION student_course_violations(
-	p_student_id localpart,
-	p_counts_toward_budget BOOLEAN
+	p_student_id localpart
 )
 RETURNS TABLE (
 	course_id TEXT,
@@ -304,7 +297,6 @@ CROSS JOIN (
 	FROM enrollments e
 	JOIN course_periods cp ON cp.course_id = e.course_id
 	WHERE e.student_id = p_student_id
-		AND e.counts_toward_budget
 ) used
 CROSS JOIN candidate c
 -- LEFT: an unscheduled course adds nothing, but a student already
@@ -315,6 +307,5 @@ LEFT JOIN (
 	GROUP BY cp.course_id
 ) new ON new.course_id = c.id
 WHERE s.id = p_student_id
-	AND p_counts_toward_budget
 	AND used.n + COALESCE(new.n, 0) > g.max_budgeted_periods;
 END;

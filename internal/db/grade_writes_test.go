@@ -36,11 +36,11 @@ func TestSetMaxBudgetedPeriods(t *testing.T) {
 			('ONCE', 'One period', '', 10, FALSE, '', '', '', 'Season', '', 'SPORT');
 		INSERT INTO course_periods (course_id, period_id) VALUES
 			('TWICE', 'MON1'), ('TWICE', 'TUE1'), ('ONCE', 'MON1');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-			('s1', 'TWICE', TRUE, TRUE),
-			('s2', 'ONCE', TRUE, TRUE),
-			('s3', 'ONCE', TRUE, FALSE),
-			('t1', 'TWICE', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'TWICE', 'Own pick'),
+			('s2', 'ONCE', 'Own pick'),
+			('s3', 'ONCE', 'Pre-coded'),
+			('t1', 'TWICE', 'Own pick')`)
 
 	ctx := context.Background()
 	set := func(grade string, limit pgtype.Int8, accept ...string) error {

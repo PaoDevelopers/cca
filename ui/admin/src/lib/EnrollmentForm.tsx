@@ -6,9 +6,14 @@ import { placeEnrollments, type AdminStudent } from "@common/adminApi"
 import { Button } from "@common/components/ui/button"
 import { Combobox, type ComboboxOption } from "@common/components/ui/combobox"
 import { closeDialog } from "@common/components/ui/dialog"
-import { Checkbox, Label } from "@common/components/ui/input"
+import { Label, NativeSelect } from "@common/components/ui/input"
 import { toast } from "@common/components/ui/toast"
-import type { Course, Enrollment } from "@common/types"
+import {
+	enrollmentPolicies,
+	type Course,
+	type Enrollment,
+	type EnrollmentPolicy,
+} from "@common/types"
 import { useId, useMemo, useRef, useState, type ReactElement } from "react"
 
 interface Props {
@@ -22,9 +27,10 @@ interface Props {
 	course?: Course
 	busy: boolean
 	// Placement can break every negotiable rule, so it goes through the
-	// accept protocol rather than an override switch.
-	runAccepting: (
-		action: (accept: string[]) => Promise<void>,
+	// accept protocol rather than an override switch — and offers to
+	// raise capacity when the course is full.
+	runPlacing: (
+		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
 	) => Promise<boolean>
 }
 
@@ -40,7 +46,7 @@ export function EnrollmentForm({
 	courses,
 	course: fixedCourse,
 	busy,
-	runAccepting,
+	runPlacing,
 }: Props): ReactElement {
 	const uid = useId()
 	const form = useRef<HTMLFormElement>(null)
@@ -49,10 +55,8 @@ export function EnrollmentForm({
 	const [studentText, setStudentText] = useState("")
 	const [notice, setNotice] = useState("")
 	const [courseText, setCourseText] = useState("")
-	// The two policy bits, chosen independently. The old three-valued
-	// type could not say "the student's own committed pick"; these can.
-	const [droppable, setDroppable] = useState(true)
-	const [budgeted, setBudgeted] = useState(true)
+	// Staff placements default to "Admin added".
+	const [policy, setPolicy] = useState<EnrollmentPolicy>("Admin added")
 	const studentByID = useMemo(
 		(): Map<string, AdminStudent> =>
 			new Map(
@@ -180,13 +184,13 @@ export function EnrollmentForm({
 				}
 				const ids = selectedIDs
 				if (ids.length === 0 || courseID === "") return
-				void runAccepting((accept): Promise<void> =>
+				void runPlacing((accept, raiseCapacity): Promise<void> =>
 					placeEnrollments(
 						courseID,
 						ids,
-						droppable,
-						budgeted,
+						policy,
 						accept,
+						raiseCapacity,
 					),
 				).then((ok): void => {
 					if (!ok) return
@@ -299,24 +303,21 @@ export function EnrollmentForm({
 				</ol>
 			)}
 			<div className="flex flex-wrap items-center gap-3">
-				<Label className="h-9">
-					<Checkbox
-						checked={droppable}
-						onChange={(event): void => {
-							setDroppable(event.currentTarget.checked)
-						}}
-					/>
-					Student may drop
-				</Label>
-				<Label className="h-9">
-					<Checkbox
-						checked={budgeted}
-						onChange={(event): void => {
-							setBudgeted(event.currentTarget.checked)
-						}}
-					/>
-					Counts toward their budget
-				</Label>
+				<Label htmlFor={`${uid}-policy`}>Policy</Label>
+				<NativeSelect
+					id={`${uid}-policy`}
+					className="h-9"
+					value={policy}
+					onChange={(event): void => {
+						setPolicy(event.currentTarget.value as EnrollmentPolicy)
+					}}
+				>
+					{enrollmentPolicies.map((option) => (
+						<option key={option} value={option}>
+							{option}
+						</option>
+					))}
+				</NativeSelect>
 				<div
 					className={
 						fixedCourse === undefined

@@ -2,12 +2,12 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/PaoDevelopers/cca/internal/db"
@@ -15,24 +15,18 @@ import (
 
 // The enrollment spreadsheet, in and out.
 //
-// These are the one pair that does not match, and deliberately so. Out
-// it is for a person to read, so it carries names and terms nobody
-// imports and repeats an enrollment once per period the course meets
-// in. In, only four columns decide anything. The PowerSchool hand-off
-// is a third shape; see powerschool.go.
-//
-// An administrator has no reason to know that. They export, edit in a
-// spreadsheet, and upload the file they were handed, so the import
-// accepts any of the shapes and reduces the wide one: the columns it
-// does not need are dropped, and the repeated rows for one enrollment
-// collapse back into the one enrollment they describe.
+// Out it is for a person to read, carrying student names, grades,
+// course names, terms and one row per period the course meets in. In,
+// only course_id, student_id and (optionally) policy decide anything —
+// blank policy defaults to Pre-coded in SQL. The export shape and
+// PowerSchool's XLSX layout (powerschool.go) are both accepted on the
+// way back in so export, edit, re-import round-trips cleanly.
 //
 //nolint:gochecknoglobals
 var enrollmentImportColumns = []string{
 	"course_id",
 	"student_id",
-	"student_droppable",
-	"counts_toward_budget",
+	"policy",
 }
 
 // The export's own columns, accepted on the way back in.
@@ -41,8 +35,35 @@ var enrollmentImportColumns = []string{
 var enrollmentExportColumns = []string{
 	"student_id", "student_name", "grade", "legal_sex",
 	"course_id", "course_name", "term", "period",
-	"student_droppable", "counts_toward_budget",
+	"policy",
 }
+
+// A minimal pre-coded upload without a policy column; every row
+// defaults to Pre-coded in SQL.
+//
+//nolint:gochecknoglobals
+var enrollmentImportColumnsMinimal = []string{
+	"course_id",
+	"student_id",
+}
+
+// Earlier 4-column uploads with the retired boolean columns remain
+// accepted and land as Pre-coded in SQL.
+//
+//nolint:gochecknoglobals
+var enrollmentImportColumnsLegacy = []string{
+	"course_id",
+	"student_id",
+	"student_droppable",
+	"counts_toward_budget",
+}
+
+const (
+	enrollmentShapeExport = iota + 1
+	enrollmentShapePowerSchool
+	enrollmentShapeMinimal
+	enrollmentShapeLegacy
+)
 
 func (app *Server) handleAdmEnrollmentsExport(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
 	app.logRequestStart(r, "handleAdmEnrollmentsExport", slog.String("admin_username", aui.Username))
@@ -75,8 +96,7 @@ func (app *Server) handleAdmEnrollmentsExport(w http.ResponseWriter, r *http.Req
 			row.CourseName,
 			row.Term,
 			row.PeriodID,
-			strconv.FormatBool(row.StudentDroppable),
-			strconv.FormatBool(row.CountsTowardBudget),
+			string(row.Policy),
 		})
 	}
 
@@ -86,15 +106,54 @@ func (app *Server) handleAdmEnrollmentsExport(w http.ResponseWriter, r *http.Req
 	}
 }
 
-// placement groups the rows of an import by course, because
+type enrollmentRow struct {
+	courseID  string
+	studentID string
+	policy    db.EnrollmentPolicy
+}
+
+// placement groups the rows of an import by course and policy, because
 // place_enrollments takes one course and many students: that is the
 // unit it can lock and judge as a whole, and the unit whose batch
 // order is significant.
 type placement struct {
 	courseID   string
 	studentIDs []string
-	droppable  bool
-	budgeted   bool
+	policy     db.EnrollmentPolicy
+}
+
+// parseEnrollmentRows resolves every row's policy cell through SQL
+// (blank -> Pre-coded, case-insensitive known labels, anything else
+// reported against its row).
+func parseEnrollmentRows(ctx context.Context, q *db.Queries, rows [][]string) ([]enrollmentRow, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+
+	raw := make([]string, len(rows))
+	for i, row := range rows {
+		raw[i] = row[2]
+	}
+
+	parsed, err := q.ParseEnrollmentPolicies(ctx, raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse enrollment policies: %w", err)
+	}
+
+	out := make([]enrollmentRow, len(rows))
+	for i, row := range rows {
+		if parsed[i] == "" {
+			return nil, rowError(i, "policy: must be Pre-coded, Own pick, or Admin added")
+		}
+
+		out[i] = enrollmentRow{
+			courseID:  row[0],
+			studentID: row[1],
+			policy:    db.EnrollmentPolicy(parsed[i]),
+		}
+	}
+
+	return out, nil
 }
 
 // groupEnrollmentRows gathers each course's rows, wherever they sit in
@@ -107,44 +166,33 @@ type placement struct {
 // locks its own course, so a transaction making several of them takes
 // course locks in the order it makes the calls; one order for every
 // such transaction is what stops two concurrent imports deadlocking.
-func groupEnrollmentRows(rows [][]string) ([]placement, error) {
+func groupEnrollmentRows(rows []enrollmentRow) []placement {
 	var groups []placement
 
 	seen := make(map[importSeat]struct{}, len(rows))
 	latest := make(map[string]int)
 
-	for i, row := range rows {
-		droppable, err := parseBoolCell(row[2])
-		if err != nil {
-			return nil, rowError(i, "student_droppable: "+err.Error())
-		}
-
-		budgeted, err := parseBoolCell(row[3])
-		if err != nil {
-			return nil, rowError(i, "counts_toward_budget: "+err.Error())
-		}
-
-		seat := importSeat{CourseID: row[0], StudentID: row[1]}
+	for _, row := range rows {
+		seat := importSeat{CourseID: row.courseID, StudentID: row.studentID}
 		if _, repeat := seen[seat]; repeat {
 			continue
 		}
 
 		seen[seat] = struct{}{}
 
-		last, started := latest[row[0]]
-		if started && groups[last].droppable == droppable && groups[last].budgeted == budgeted {
-			groups[last].studentIDs = append(groups[last].studentIDs, row[1])
+		last, started := latest[row.courseID]
+		if started && groups[last].policy == row.policy {
+			groups[last].studentIDs = append(groups[last].studentIDs, row.studentID)
 
 			continue
 		}
 
-		latest[row[0]] = len(groups)
+		latest[row.courseID] = len(groups)
 
 		groups = append(groups, placement{
-			courseID:   row[0],
-			studentIDs: []string{row[1]},
-			droppable:  droppable,
-			budgeted:   budgeted,
+			courseID:   row.courseID,
+			studentIDs: []string{row.studentID},
+			policy:     row.policy,
 		})
 	}
 
@@ -159,11 +207,11 @@ func groupEnrollmentRows(rows [][]string) ([]placement, error) {
 		}
 	})
 
-	return groups, nil
+	return groups
 }
 
-// reduceExportRows turns the export's ten columns into the import's
-// four, collapsing the rows that describe one enrollment.
+// reduceExportRows turns the export's nine columns into the import's
+// three, collapsing the rows that describe one enrollment.
 //
 // The export repeats an enrollment once per period its course meets
 // in, and emits one row with an empty period for a course with none,
@@ -178,10 +226,9 @@ func groupEnrollmentRows(rows [][]string) ([]placement, error) {
 // file is the position it keeps.
 func reduceExportRows(rows [][]string) [][]string {
 	const (
-		studentID          = 0
-		courseID           = 4
-		studentDroppable   = 8
-		countsTowardBudget = 9
+		studentID = 0
+		courseID  = 4
+		policy    = 8
 	)
 
 	type pair struct{ course, student string }
@@ -200,9 +247,20 @@ func reduceExportRows(rows [][]string) [][]string {
 		out = append(out, []string{
 			row[courseID],
 			row[studentID],
-			row[studentDroppable],
-			row[countsTowardBudget],
+			row[policy],
 		})
+	}
+
+	return out
+}
+
+// reduceToDefaultPolicy normalises a shape without a policy column
+// (or a legacy boolean shape) to [course_id, student_id, ""]; SQL maps
+// "" to Pre-coded.
+func reduceToDefaultPolicy(rows [][]string) [][]string {
+	out := make([][]string, len(rows))
+	for i, row := range rows {
+		out[i] = []string{row[0], row[1], ""}
 	}
 
 	return out
@@ -232,7 +290,7 @@ type importCheck struct {
 
 // dropRows removes the rows named "course_id:student_id"; neither id
 // may contain ':'.
-func dropRows(rows [][]string, drop []string) [][]string {
+func dropRows(rows []enrollmentRow, drop []string) []enrollmentRow {
 	if len(drop) == 0 {
 		return rows
 	}
@@ -242,8 +300,8 @@ func dropRows(rows [][]string, drop []string) [][]string {
 		gone[d] = struct{}{}
 	}
 
-	return slices.DeleteFunc(rows, func(row []string) bool {
-		_, ok := gone[row[0]+":"+row[1]]
+	return slices.DeleteFunc(rows, func(row enrollmentRow) bool {
+		_, ok := gone[row.courseID+":"+row.studentID]
 
 		return ok
 	})
@@ -269,12 +327,12 @@ func formList(fields []string) []string {
 // setAside picks the rows named in later ("course_id:student_id") out of
 // the file, with the policy each states, for pending_enrollments. A
 // pair the file repeats is kept once, where it first appears.
-func setAside(rows [][]string, later []string) (db.InsertPendingEnrollmentsParams, error) {
+func setAside(rows []enrollmentRow, later []string) db.InsertPendingEnrollmentsParams {
 	//exhaustruct:ignore
 	var out db.InsertPendingEnrollmentsParams
 
 	if len(later) == 0 {
-		return out, nil
+		return out
 	}
 
 	wanted := make(map[string]struct{}, len(later))
@@ -282,36 +340,25 @@ func setAside(rows [][]string, later []string) (db.InsertPendingEnrollmentsParam
 		wanted[l] = struct{}{}
 	}
 
-	for i, row := range rows {
-		key := row[0] + ":" + row[1]
+	for _, row := range rows {
+		key := row.courseID + ":" + row.studentID
 		if _, ok := wanted[key]; !ok {
 			continue
 		}
 
 		delete(wanted, key)
 
-		droppable, err := parseBoolCell(row[2])
-		if err != nil {
-			return out, rowError(i, "student_droppable: "+err.Error())
-		}
-
-		budgeted, err := parseBoolCell(row[3])
-		if err != nil {
-			return out, rowError(i, "counts_toward_budget: "+err.Error())
-		}
-
-		out.CourseIds = append(out.CourseIds, row[0])
-		out.StudentIds = append(out.StudentIds, row[1])
-		out.Droppable = append(out.Droppable, droppable)
-		out.Budgeted = append(out.Budgeted, budgeted)
+		out.CourseIds = append(out.CourseIds, row.courseID)
+		out.StudentIds = append(out.StudentIds, row.studentID)
+		out.Policies = append(out.Policies, string(row.policy))
 	}
 
-	return out, nil
+	return out
 }
 
 // unknownRows splits off the rows naming a student or course that does
 // not exist, which a placement would refuse outright.
-func unknownRows(ctx context.Context, qtx *db.Queries, rows [][]string) ([][]string, []importSeat, error) {
+func unknownRows(ctx context.Context, qtx *db.Queries, rows []enrollmentRow) ([]enrollmentRow, []importSeat, error) {
 	students, err := qtx.GetStudents(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list students: %w", err)
@@ -334,12 +381,12 @@ func unknownRows(ctx context.Context, qtx *db.Queries, rows [][]string) ([][]str
 
 	var unknown []importSeat
 
-	rows = slices.DeleteFunc(rows, func(row []string) bool {
-		_, course := knownCourses[row[0]]
-		_, student := knownStudents[row[1]]
+	rows = slices.DeleteFunc(rows, func(row enrollmentRow) bool {
+		_, course := knownCourses[row.courseID]
+		_, student := knownStudents[row.studentID]
 
 		if !course || !student {
-			unknown = append(unknown, importSeat{CourseID: row[0], StudentID: row[1]})
+			unknown = append(unknown, importSeat{CourseID: row.courseID, StudentID: row.studentID})
 		}
 
 		return !course || !student
@@ -351,20 +398,15 @@ func unknownRows(ctx context.Context, qtx *db.Queries, rows [][]string) ([][]str
 // All-or-nothing, like the course import and for the same reason: half
 // an allocation is worse than none.
 //
-// Six optional form fields make it a draft. check=1 is a dry run that
+// Seven optional form fields make it a draft. check=1 is a dry run that
 // reports every conflict instead of stopping at the first; drop names
 // rows to leave out; later names rows to leave out for now and keep in
 // pending_enrollments, as a draft named by source or else the file's
 // name; hold=1 does that with every row drop leaves, for a draft closed
-// without deciding, but leaves alone rows another draft holds; accept names the violations the administrator
-// chose to keep. A clean file needs none of them.
-//
-// Unlike the course import, though, the transaction is held here: an
-// allocation is a batch of place_enrollments calls, one per course,
-// and nothing in the schema wraps them. handleAdmCoursesImport is the
-// other shape — upsert_courses holds the whole loop, so that one opens
-// no transaction at all. The pointer here used to send a reader to
-// that function for the reason this one does the opposite.
+// without deciding, but leaves alone rows another draft holds; accept
+// names the violations the administrator chose to keep; raise_capacity
+// names "course_id:student_id" rows whose course capacity should be
+// raised to fit them. A clean file needs none of them.
 //
 //nolint:maintidx // one check-or-commit pass over the file; splitting it would scatter the transaction it holds
 func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
@@ -376,8 +418,9 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	rows, shape, err := readSpreadsheetUploadAny(w, r,
-		enrollmentImportColumns, enrollmentExportColumns, powerSchoolColumns)
+	rawRows, shape, err := readSpreadsheetUploadAny(w, r,
+		enrollmentImportColumns, enrollmentExportColumns, powerSchoolColumns,
+		enrollmentImportColumnsMinimal, enrollmentImportColumnsLegacy)
 	if err != nil {
 		app.spreadsheetUploadError(r, w, err, slog.String("admin_username", aui.Username))
 
@@ -387,60 +430,28 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	statesPolicy := true
 
 	switch shape {
-	case 1:
-		rows = reduceExportRows(rows)
-	case 2:
+	case enrollmentShapeExport:
+		rawRows = reduceExportRows(rawRows)
+	case enrollmentShapePowerSchool:
 		statesPolicy = false
 
-		rows, err = powerSchoolImportRows(rows, app.config.PowerSchool.CourseID)
+		rawRows, err = powerSchoolImportRows(rawRows, app.config.PowerSchool.CourseID)
 		if err != nil {
 			app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
 
 			return
 		}
+	case enrollmentShapeMinimal, enrollmentShapeLegacy:
+		statesPolicy = false
+		rawRows = reduceToDefaultPolicy(rawRows)
 	}
 
 	check := r.MultipartForm.Value["check"] != nil
 	accept := formList(r.MultipartForm.Value["accept"])
 	drop := formList(r.MultipartForm.Value["drop"])
 	later := formList(r.MultipartForm.Value["later"])
-
+	raiseCapacityList := formList(r.MultipartForm.Value["raise_capacity"])
 	hold := r.MultipartForm.Value["hold"] != nil
-	if hold {
-		later = nil
-		for _, row := range dropRows(slices.Clone(rows), drop) {
-			later = append(later, row[0]+":"+row[1])
-		}
-	}
-
-	// Every pending row the file names is decided by this upload, one
-	// way or another — placed, left out, or set aside again — so the
-	// file's own rows are what clears them. Cloned: dropRows deletes in
-	// place.
-	named := slices.Clone(rows)
-
-	pending, err := setAside(named, later)
-	if err != nil {
-		app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
-
-		return
-	}
-
-	pending.OnlySource = hold
-
-	// What is set aside waits as a draft named after the file. A resumed
-	// draft is rebuilt as CSV, whose name the parser reads the format
-	// from, so it says its own name in source instead.
-	pending.Source = "upload"
-	if files := r.MultipartForm.File["spreadsheet"]; len(files) > 0 && files[0].Filename != "" {
-		pending.Source = files[0].Filename
-	}
-
-	if source := r.MultipartForm.Value["source"]; len(source) > 0 && source[0] != "" {
-		pending.Source = source[0]
-	}
-
-	rows = dropRows(rows, slices.Concat(drop, later))
 
 	ctx, cancel := writeCtx(r.Context())
 	defer cancel()
@@ -457,6 +468,47 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 
 	qtx := app.queries.WithTx(tx)
 
+	rows, err := parseEnrollmentRows(ctx, qtx, rawRows)
+	if err != nil {
+		if errors.Is(err, errBadCell) {
+			app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
+		} else {
+			app.apiDBError(r, w, err, slog.String("admin_username", aui.Username))
+		}
+
+		return
+	}
+
+	if hold {
+		later = nil
+		for _, row := range dropRows(slices.Clone(rows), drop) {
+			later = append(later, row.courseID+":"+row.studentID)
+		}
+	}
+
+	// Every pending row the file names is decided by this upload, one
+	// way or another — placed, left out, or set aside again — so the
+	// file's own rows are what clears them. Cloned: dropRows deletes in
+	// place.
+	named := slices.Clone(rows)
+
+	pending := setAside(named, later)
+	pending.OnlySource = hold
+
+	// What is set aside waits as a draft named after the file. A resumed
+	// draft is rebuilt as CSV, whose name the parser reads the format
+	// from, so it says its own name in source instead.
+	pending.Source = "upload"
+	if files := r.MultipartForm.File["spreadsheet"]; len(files) > 0 && files[0].Filename != "" {
+		pending.Source = files[0].Filename
+	}
+
+	if source := r.MultipartForm.Value["source"]; len(source) > 0 && source[0] != "" {
+		pending.Source = source[0]
+	}
+
+	rows = dropRows(rows, slices.Concat(drop, later))
+
 	var found importCheck
 
 	if check {
@@ -468,11 +520,11 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	groups, err := groupEnrollmentRows(rows)
-	if err != nil {
-		app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
+	groups := groupEnrollmentRows(rows)
 
-		return
+	raiseCapacitySet := make(map[string]struct{}, len(raiseCapacityList))
+	for _, rc := range raiseCapacityList {
+		raiseCapacitySet[rc] = struct{}{}
 	}
 
 	// write runs one placement call. Under check, a refusal is
@@ -518,24 +570,6 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 		return sp.Commit(ctx)
 	}
 
-	// What is already there, so that re-uploading a file changes only
-	// what the file changed.
-	//
-	// Placement is an insert, so without this an unedited re-import is
-	// a duplicate key on its first already-placed row and the whole
-	// upload fails — which is not a thing an administrator can be
-	// expected to reason about, given that both other imports are
-	// upserts and re-uploading is how one fixes a typo in row 400.
-	//
-	// So each named enrollment goes one of three ways: it does not
-	// exist and is placed, it exists with the policy the file states
-	// and is left alone, or it exists with a different policy and the
-	// file's policy is applied. The last is the file stating the
-	// arrangement it wants, exactly as the course and roster imports
-	// do; nothing is silently overwritten that the file did not name. A
-	// PowerSchool file states no policy, so it never does the last.
-	//
-	// A held file places nothing, so it has nothing to compare.
 	var existing []db.VEnrollment
 	if len(rows) > 0 {
 		existing, err = qtx.GetEnrollments(ctx)
@@ -555,9 +589,10 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 
 	students := make(map[string]struct{}, len(rows))
 	courses := make([]string, 0, len(groups))
+	raisedAny := false
 
 	for _, group := range groups {
-		var fresh, repolicy []string
+		var fresh, repolicy, raiseStudents []string
 
 		for _, id := range group.studentIDs {
 			held, already := current[seat{course: group.courseID, student: id}]
@@ -565,23 +600,27 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 			switch {
 			case !already:
 				fresh = append(fresh, id)
-			case statesPolicy && (held.StudentDroppable != group.droppable ||
-				held.CountsTowardBudget != group.budgeted):
+				if _, ok := raiseCapacitySet[group.courseID+":"+id]; ok {
+					raiseStudents = append(raiseStudents, id)
+				}
+			case statesPolicy && held.Policy != group.policy:
 				repolicy = append(repolicy, id)
 			}
 		}
 
-		// An import accepts only what the administrator chose to keep in
-		// the draft: a placement that breaks a rule is decided on
-		// deliberately, not waved through by uploading a file.
 		if len(fresh) > 0 {
+			if len(raiseStudents) > 0 {
+				raisedAny = true
+			}
+
+			policy := group.policy
 			if err := write(group.courseID, func(accept []string) error {
 				return qtx.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
-					PCourseID:           group.courseID,
-					PStudentIds:         fresh,
-					PStudentDroppable:   group.droppable,
-					PCountsTowardBudget: group.budgeted,
-					PAccept:             accept,
+					PCourseID:              group.courseID,
+					PStudentIds:            fresh,
+					PPolicy:                db.NullEnrollmentPolicy{EnrollmentPolicy: policy, Valid: true},
+					PAccept:                accept,
+					PRaiseCapacityStudents: raiseStudents,
 				})
 			}); err != nil {
 				app.apiDBError(r, w, err,
@@ -592,17 +631,13 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 			}
 		}
 
-		// Same course, so the same lock, taken again in the same
-		// order. Nothing about the sequence changes.
+		// Relabelling changes no rule's input, so it never needs an
+		// accept list.
 		if len(repolicy) > 0 {
-			if err := write(group.courseID, func(accept []string) error {
-				return qtx.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
-					PCourseID:           group.courseID,
-					PStudentIds:         repolicy,
-					PStudentDroppable:   group.droppable,
-					PCountsTowardBudget: group.budgeted,
-					PAccept:             accept,
-				})
+			if err := qtx.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
+				PCourseID:   group.courseID,
+				PStudentIds: repolicy,
+				PPolicy:     group.policy,
 			}); err != nil {
 				app.apiDBError(r, w, err,
 					slog.String("admin_username", aui.Username),
@@ -636,8 +671,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	//exhaustruct:ignore
 	decided := db.DeletePendingEnrollmentsParams{OnlySource: hold, Source: pending.Source}
 	for _, row := range named {
-		decided.CourseIds = append(decided.CourseIds, row[0])
-		decided.StudentIds = append(decided.StudentIds, row[1])
+		decided.CourseIds = append(decided.CourseIds, row.courseID)
+		decided.StudentIds = append(decided.StudentIds, row.studentID)
 	}
 
 	if err := qtx.DeletePendingEnrollments(ctx, decided); err != nil {
@@ -673,13 +708,13 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 		slog.Int64("pending_count", kept))
 	app.wsHub.BroadcastToStudentsAndAdmins(slices.Collect(maps.Keys(students)),
 		WSMessage("invalidate_enrollments"))
-	app.broadcastCourseCounts(courses)
 
-	// An upload that set rows aside says how many were kept, which can
-	// be fewer than it named: none, when every row named a student or
-	// course that does not exist, a seat already taken, or one waiting
-	// in another draft, and the administrator should hear that rather
-	// than look for a draft.
+	if raisedAny {
+		app.wsHub.Broadcast(WSMessage("invalidate_courses"))
+	} else {
+		app.broadcastCourseCounts(courses)
+	}
+
 	if hold || len(later) > 0 {
 		app.writeJSON(r, w, struct {
 			Kept int64 `json:"kept"`

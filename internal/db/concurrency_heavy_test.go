@@ -116,8 +116,7 @@ func TestEveryWriteShapeTogetherDoesNotDeadlock(t *testing.T) {
 		case 3:
 			return q.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
 				PCourseID: "RACE", PStudentIds: ids[:1],
-				PStudentDroppable: true, PCountsTowardBudget: false,
-				PAccept: []string{},
+				PPolicy: db.EnrollmentPolicyPreCoded,
 			})
 		case 4:
 			// Moves students between grades, which is the write that
@@ -198,7 +197,7 @@ func TestBudgetIsNotExceededUnderConcurrentSelfEnrollment(t *testing.T) {
 	used := count(t, pool, `SELECT count(*)
 		FROM enrollments e
 		JOIN course_periods cp ON cp.course_id = e.course_id
-		WHERE e.student_id = 's1' AND e.counts_toward_budget`)
+		WHERE e.student_id = 's1'`)
 	if used > 3 {
 		t.Fatalf("budget exceeded under contention: %d periods of 3", used)
 	}
@@ -331,8 +330,8 @@ func TestSwapIsAtomicUnderContention(t *testing.T) {
 
 	for i := range students {
 		exec(t, pool, `INSERT INTO enrollments
-			(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ($1, 'RACE', TRUE, TRUE)`, fmt.Sprintf("s%d", i+1))
+			(student_id, course_id, policy)
+			VALUES ($1, 'RACE', 'Own pick')`, fmt.Sprintf("s%d", i+1))
 	}
 
 	errs := race(t, students, func(i int) error {
@@ -524,8 +523,8 @@ func TestCourseBatchAgainstGradeCapDoesNotDeadlock(t *testing.T) {
 
 	for i := range students {
 		exec(t, pool, `INSERT INTO enrollments
-			(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ($1, 'RACE', TRUE, TRUE)`, fmt.Sprintf("s%d", i+1))
+			(student_id, course_id, policy)
+			VALUES ($1, 'RACE', 'Own pick')`, fmt.Sprintf("s%d", i+1))
 	}
 
 	errs := race(t, 24, func(i int) error {
@@ -565,8 +564,8 @@ func TestUpdateCourseAgainstGradeCapDoesNotDeadlock(t *testing.T) {
 
 	for i := range students {
 		exec(t, pool, `INSERT INTO enrollments
-			(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ($1, 'RACE', TRUE, TRUE)`, fmt.Sprintf("s%d", i+1))
+			(student_id, course_id, policy)
+			VALUES ($1, 'RACE', 'Own pick')`, fmt.Sprintf("s%d", i+1))
 	}
 
 	restricted := raceCourse([]string{"MON1"}, 1000)
@@ -838,9 +837,7 @@ func TestEligibilityReadUnderWrites(t *testing.T) {
 
 		switch i % 3 {
 		case 0:
-			_, err := q.StudentCourseViolations(ctx, db.StudentCourseViolationsParams{
-				PStudentID: ids[i%students], PCountsTowardBudget: true,
-			})
+			_, err := q.StudentCourseViolations(ctx, ids[i%students])
 			if err != nil {
 				return fmt.Errorf("student_course_violations: %w", err)
 			}
@@ -870,8 +867,8 @@ func TestWholeCatalogueReadsUnderRewrite(t *testing.T) {
 
 	for i := range 6 {
 		exec(t, pool, `INSERT INTO enrollments
-			(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ($1, 'RACE', TRUE, TRUE) ON CONFLICT DO NOTHING`,
+			(student_id, course_id, policy)
+			VALUES ($1, 'RACE', 'Own pick') ON CONFLICT DO NOTHING`,
 			fmt.Sprintf("s%d", i%4+1))
 	}
 

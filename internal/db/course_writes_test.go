@@ -42,12 +42,12 @@ func seedCourses(t *testing.T, pool *pgxpool.Pool) {
 		INSERT INTO course_periods (course_id, period_id) VALUES
 			('MAIN', 'MON1'), ('OTHER', 'TUE1');
 		INSERT INTO course_allowed_legal_sexes (course_id, legal_sex) VALUES ('GIRLS', 'F');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-			('s1', 'MAIN', TRUE, TRUE),
-			('s2', 'MAIN', TRUE, FALSE),
-			('s3', 'MAIN', FALSE, FALSE),
-			('s2', 'OTHER', TRUE, FALSE),
-			('s2', 'GIRLS', FALSE, FALSE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'MAIN', 'Own pick'),
+			('s2', 'MAIN', 'Pre-coded'),
+			('s3', 'MAIN', 'Admin added'),
+			('s2', 'OTHER', 'Pre-coded'),
+			('s2', 'GIRLS', 'Admin added')`)
 }
 
 // mainCourse is MAIN exactly as seeded. Editing is declarative, so
@@ -305,11 +305,11 @@ func TestUpdateCoursePeriods(t *testing.T) {
 		t.Fatalf("stored = %v", got)
 	}
 
-	// Growing to four periods pushes s1 (charging, cap 3) over
-	// budget; s2 and s3 do not charge and are exempt.
+	// Growing to four periods pushes s1 (cap 3) and s2 (cap 3) over
+	// budget and clashes s2 with OTHER in TUE1.
 	p.PPeriodIds = []string{"MON1", "WED1", "THU1", "TUE1"}
 	expectCodes(t, q.UpdateCourse(ctx, p),
-		"clash:s2:MAIN:OTHER:TUE1", "budget:s1")
+		"clash:s2:MAIN:OTHER:TUE1", "budget:s1", "budget:s2")
 
 	// Unknown periods fail on the foreign key, atomically.
 	p.PPeriodIds = []string{"NOPE"}

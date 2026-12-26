@@ -42,10 +42,6 @@ var acceptingWrites = []string{
 	// them: it is the operation the rules exist for.
 	"place_enrollments",
 
-	// Turning counts_toward_budget on can put a student over their
-	// cap. The other bit, student_droppable, is nobody's rule input.
-	"set_enrollment_policy",
-
 	// Periods move clashes and the budget; grades and legal sexes move
 	// eligibility; capacity can leave the course overfull. All of them
 	// are judged against the students already enrolled.

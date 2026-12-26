@@ -82,13 +82,13 @@ work from the top.
       a student leader or someone external.
       Blocks the activities export; does not need the staff list.
 - [ ] Activities export in PowerSchool's format.
-- [ ] Keep all clashes at once, rather than one by one.
-- [ ] When keeping a student in a full course,
+- [x] Keep all clashes at once, rather than one by one.
+- [x] When keeping a student in a full course,
       offer to raise its capacity to fit.
 
 ### P2: Enrollment policy
 
-- [ ] Replace the enrollment policy labels with
+- [x] Replace the enrollment policy labels with
       Pre-coded (uploads), Own pick (students' own) and Admin added (staff).
       All count towards requirements; students do not see them.
 
