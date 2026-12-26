@@ -357,19 +357,6 @@ export function placeEnrollments(
 	})
 }
 
-// Re-label existing enrollments without releasing their seats.
-export function setEnrollmentPolicy(
-	courseID: EntityID,
-	studentIDs: StudentID[],
-	policy: EnrollmentPolicy,
-): Promise<void> {
-	return sendJSON("/admin/api/enrollments/policy", "PUT", {
-		course_id: courseID,
-		student_ids: studentIDs,
-		policy,
-	})
-}
-
 // Removal is monotone: it can only shrink the violation set, so there
 // is nothing to accept. The droppability bit binds students, not
 // administrators.

@@ -116,7 +116,7 @@ func TestEveryWriteShapeTogetherDoesNotDeadlock(t *testing.T) {
 		case 3:
 			return q.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
 				PCourseID: "RACE", PStudentIds: ids[:1],
-				PPolicy: db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyPreCoded, Valid: true},
+				PPolicy: db.EnrollmentPolicyPreCoded, PStudentDroppable: true,
 			})
 		case 4:
 			// Moves students between grades, which is the write that

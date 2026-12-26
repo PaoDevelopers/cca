@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -136,7 +137,9 @@ func parseEnrollmentRows(rows [][]string) ([]enrollmentRow, error) {
 	out := make([]enrollmentRow, len(rows))
 
 	for i, row := range rows {
-		droppable, err := parseBoolCell(row[2])
+		// Blank is an unfilled column, and locking a student in has to be
+		// said.
+		droppable, err := parseBoolCell(cmp.Or(row[2], "true"))
 		if err != nil {
 			return nil, rowError(i, "student_droppable: "+err.Error())
 		}
@@ -639,8 +642,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 			if err := qtx.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
 				PCourseID:         group.courseID,
 				PStudentIds:       repolicy,
-				PPolicy:           db.NullEnrollmentPolicy{EnrollmentPolicy: group.policy, Valid: true},
-				PStudentDroppable: pgtype.Bool{Bool: group.droppable, Valid: true},
+				PPolicy:           group.policy,
+				PStudentDroppable: group.droppable,
 			}); err != nil {
 				app.apiDBError(r, w, err,
 					slog.String("admin_username", aui.Username),

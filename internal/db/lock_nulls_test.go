@@ -75,7 +75,7 @@ func TestBatchWritesRejectNullArrays(t *testing.T) {
 	demandNullRejected(t, "set_enrollment_policy",
 		q.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
 			PCourseID: "RACE", PStudentIds: nil,
-			PPolicy: db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyAdminadded, Valid: true},
+			PPolicy: db.EnrollmentPolicyAdminadded,
 		}))
 
 	demandNullRejected(t, "place_enrollments",

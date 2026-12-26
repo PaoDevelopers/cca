@@ -30,4 +30,4 @@ const ExpectedSchemaVersion = 4
 // A fingerprint change is not automatically a version bump. Rewriting
 // a comment, or a function whose behaviour is unchanged, moves the
 // fingerprint and not the version. The changelog records which it was.
-const SchemaFingerprint = "4fc3084a3c1aab692eb5a745f373004a618d6e45ff86e0b6fd02cbbbd2050e6e"
+const SchemaFingerprint = "96a02dfca0210eb66a43a613caeecd9c04fedd2687d4c2c1facd20e9d4847e86"

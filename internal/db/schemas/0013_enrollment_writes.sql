@@ -677,9 +677,9 @@ BEGIN
 END;
 $$;
 
--- An administrator changes the policy label of enrollments that already
--- exist, or whether students may drop them, in one course, without
--- disturbing the seats. NULL leaves that one as it is.
+-- An import restates the policy label of enrollments that already
+-- exist, and whether students may drop them, in one course, without
+-- disturbing the seats.
 --
 -- Every enrollment charges the budget and counts toward requirements,
 -- so neither is any rule's input and there is no accept list.
@@ -691,7 +691,7 @@ CREATE FUNCTION set_enrollment_policy(
 	p_course_id entity_id,
 	p_student_ids TEXT[],
 	p_policy enrollment_policy,
-	p_student_droppable BOOLEAN DEFAULT NULL
+	p_student_droppable BOOLEAN
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -718,8 +718,8 @@ BEGIN
 	END IF;
 
 	UPDATE enrollments e
-	SET policy = COALESCE(p_policy, e.policy),
-		student_droppable = COALESCE(p_student_droppable, e.student_droppable)
+	SET policy = p_policy,
+		student_droppable = p_student_droppable
 	WHERE e.course_id = p_course_id
 		AND e.student_id = ANY (p_student_ids);
 END;

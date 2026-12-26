@@ -13,14 +13,13 @@ import (
 // one name, and its partial failure would have nowhere honest to be
 // reported.
 //
-// The three operations differ in exactly what they can break:
+// The two operations differ in exactly what they can break:
 //
 //	place    every negotiable rule, per student
-//	policy   nothing; the label and the lock are no rule's input
 //	remove   nothing; removal is monotone
 //
-// so only the first takes an accept list. None of
-// them opens a transaction here: each database function locks its
+// so only the first takes an accept list. Neither opens
+// a transaction here: each database function locks its
 // course, then its students, in the one global order, so concurrent
 // administrators queue rather than deadlock.
 
@@ -81,15 +80,12 @@ func (app *Server) apiEnrollmentsPendingDiscard(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// placementInput is shared by place and policy: both name a course, a
-// set of students, and the policy the resulting enrollments carry.
 type placementInput struct {
 	CourseID   string               `json:"course_id"`
 	StudentIDs []string             `json:"student_ids"`
 	Policy     *db.EnrollmentPolicy `json:"policy"`
 
-	// Omitted, a new enrollment is droppable and an existing one keeps
-	// what it has.
+	// Omitted, the student may drop it.
 	StudentDroppable *bool `json:"student_droppable"`
 
 	Accept        []string `json:"accept"`
@@ -164,53 +160,6 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 		app.broadcastCourseCounts([]string{in.CourseID})
 	}
 
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// Re-label, lock or unlock existing enrollments without disturbing
-// their seats.
-func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
-	ctx, cancel := writeCtx(r.Context())
-	defer cancel()
-
-	in, err := decodeBody[placementInput](w, r)
-	if err != nil {
-		app.apiBadRequest(r, w,
-			`expected {"course_id": "...", "student_ids": [...], "policy": "Pre-coded", "student_droppable": bool}`, err)
-
-		return
-	}
-
-	if message := in.validate(); message != "" {
-		app.apiBadRequest(r, w, message, nil)
-
-		return
-	}
-
-	if in.Policy == nil && in.StudentDroppable == nil {
-		app.apiBadRequest(r, w, "policy or student_droppable must be given", nil)
-
-		return
-	}
-
-	if err := app.queries.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
-		PCourseID:         in.CourseID,
-		PStudentIds:       in.StudentIDs,
-		PPolicy:           pgEnrollmentPolicy(in.Policy),
-		PStudentDroppable: pgBool(in.StudentDroppable),
-	}); err != nil {
-		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
-
-		return
-	}
-
-	app.logInfo(r, logMsgAdminEnrollmentsPlace,
-		slog.String("admin_username", aui.Username),
-		slog.String("course_id", in.CourseID),
-		slog.Any("student_ids", in.StudentIDs),
-		slog.Any("policy", in.Policy),
-		slog.Any("student_droppable", in.StudentDroppable))
-	app.wsHub.BroadcastToStudentsAndAdmins(in.StudentIDs, WSMessage("invalidate_enrollments"))
 	w.WriteHeader(http.StatusNoContent)
 }
 

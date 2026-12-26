@@ -7,7 +7,7 @@ against a live database, since there are no automatic migrations.
 
 ## Enrollment policy labels and capacity raising
 
-Fingerprint `4fc3084a…0e6e`. **Schema version 3 → 4.**
+Fingerprint `96a02dfc…7e86`. **Schema version 3 → 4.**
 
 Drops `counts_toward_budget` from `enrollments` and
 `pending_enrollments`, and labels each row with the `enrollment_policy`
@@ -23,8 +23,9 @@ the lock is any rule's input.
 
 Enrollments that were exempt from the budget start charging it, which
 can put a student over their grade's cap. Nothing is removed, but such a
-student cannot add a course until they are back under it. List them
-first, while the old schema is still in place:
+student cannot add a course, or swap one for another of the same length,
+until they are back under it. List them first, while the old schema is
+still in place:
 
 ```sh
 psql cca <<'SQL'

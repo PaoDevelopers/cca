@@ -417,15 +417,14 @@ func (q *Queries) SelfSwap(ctx context.Context, arg SelfSwapParams) error {
 }
 
 const setEnrollmentPolicy = `-- name: SetEnrollmentPolicy :exec
-SELECT set_enrollment_policy($1, $2, $3,
-	$4)
+SELECT set_enrollment_policy($1, $2, $3, $4)
 `
 
 type SetEnrollmentPolicyParams struct {
-	PCourseID         string               `json:"p_course_id"`
-	PStudentIds       []string             `json:"p_student_ids"`
-	PPolicy           NullEnrollmentPolicy `json:"p_policy"`
-	PStudentDroppable pgtype.Bool          `json:"p_student_droppable"`
+	PCourseID         string           `json:"p_course_id"`
+	PStudentIds       []string         `json:"p_student_ids"`
+	PPolicy           EnrollmentPolicy `json:"p_policy"`
+	PStudentDroppable bool             `json:"p_student_droppable"`
 }
 
 func (q *Queries) SetEnrollmentPolicy(ctx context.Context, arg SetEnrollmentPolicyParams) error {
