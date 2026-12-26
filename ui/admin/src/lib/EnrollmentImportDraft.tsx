@@ -182,6 +182,30 @@ export function EnrollmentImportDraft({
 		(c): boolean => choices[c.key] !== undefined,
 	).length
 
+	// A course has one capacity, so whether to raise it is one answer for
+	// everyone kept in it: the latest one.
+	function choose(conflict: Conflict, index: number): void {
+		const next: Record<string, number> = {
+			...choices,
+			[conflict.key]: index,
+		}
+		const keeps = (c: Conflict): boolean =>
+			c.options[next[c.key] ?? -1]?.drop.length === 0
+		if (conflict.hasCapacity && keeps(conflict)) {
+			const course = conflict.violations[0]?.course_id
+			for (const c of conflicts) {
+				if (
+					c.hasCapacity &&
+					keeps(c) &&
+					c.violations[0]?.course_id === course
+				) {
+					next[c.key] = index
+				}
+			}
+		}
+		setChoices(next)
+	}
+
 	function keepAllClashes(): void {
 		const next: Record<string, number> = { ...choices }
 		for (const c of conflicts) {
@@ -389,10 +413,7 @@ export function EnrollmentImportDraft({
 											name={c.key}
 											checked={choices[c.key] === i}
 											onChange={(): void => {
-												setChoices({
-													...choices,
-													[c.key]: i,
-												})
+												choose(c, i)
 											}}
 										/>
 										{option.label}
