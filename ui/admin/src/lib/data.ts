@@ -377,41 +377,31 @@ export class AdminData {
 	// confirm is sent back — accepting the whole set, not "override
 	// everything", so a violation that appears between the two
 	// attempts still stops the write.
-	public async runAccepting(
+	public runAccepting(
 		action: (accept: string[]) => Promise<void>,
 		...touched: Resource[]
 	): Promise<boolean> {
-		let abandoned = false
-
-		const ran = await this.run(
-			async (): Promise<void> => {
-				try {
-					await action([])
-				} catch (err) {
-					const violations = violationsOf(err)
-					if (violations.length === 0) {
-						throw err
-					}
-					if ((await this.#confirm(violations, false)) === "cancel") {
-						abandoned = true
-						return
-					}
-					await action(violations.map((v): string => v.code))
-				}
-			},
-			...touched,
-		)
-
-		return ran && !abandoned
+		return this.#runConfirmed(action, false, touched)
 	}
 
-	// Placement counterpart of runAccepting: when the refusal includes
-	// a full-course violation, the dialog also offers to raise the
-	// course's capacity to fit.
-	public async runPlacing(
+	// The same for placing students, where the dialog can also offer to
+	// raise a full course's capacity to fit.
+	public runPlacing(
 		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
 		...touched: Resource[]
 	): Promise<boolean> {
+		return this.#runConfirmed(action, true, touched)
+	}
+
+	async #runConfirmed(
+		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
+		mayRaiseCapacity: boolean,
+		touched: Resource[],
+	): Promise<boolean> {
+		// Abandoning the dialog is neither success nor failure: nothing
+		// was written and there is nothing to report, but the caller
+		// still needs to know the state did not move, because a box
+		// showing the value that was not applied is a lie.
 		let abandoned = false
 
 		const ran = await this.run(
@@ -423,27 +413,28 @@ export class AdminData {
 					if (violations.length === 0) {
 						throw err
 					}
-					const hasCapacity = violations.some(
-						(v): boolean => v.rule === "capacity",
+					const choice = await this.#confirm(
+						violations,
+						mayRaiseCapacity &&
+							violations.some(
+								(v): boolean => v.rule === "capacity",
+							),
 					)
-					const choice = await this.#confirm(violations, hasCapacity)
 					if (choice === "cancel") {
 						abandoned = true
 						return
 					}
-					if (choice === "raise_capacity") {
-						await action(
-							violations
-								.filter((v): boolean => v.rule !== "capacity")
-								.map((v): string => v.code),
-							true,
-						)
-					} else {
-						await action(
-							violations.map((v): string => v.code),
-							false,
-						)
-					}
+					// Raising the capacity settles those violations, so
+					// they are not accepted as well.
+					const raise = choice === "raise_capacity"
+					await action(
+						violations
+							.filter(
+								(v): boolean => !raise || v.rule !== "capacity",
+							)
+							.map((v): string => v.code),
+						raise,
+					)
 				}
 			},
 			...touched,
@@ -452,6 +443,20 @@ export class AdminData {
 		return ran && !abandoned
 	}
 
+	// Resolves when the administrator answers the dialog.
+	//
+	// The busy flag is dropped for the wait and taken back afterwards.
+	// Nothing is in flight while a person is reading a list of rules
+	// they are about to break, and "busy" is the app's word for a
+	// request being outstanding — held across the dialog it disabled
+	// every button in the app for as long as somebody took to decide,
+	// including the button that opened the dialog. That last one
+	// matters beyond appearances: <dialog> restores focus to whatever
+	// opened it, and cannot restore focus to a disabled control, so
+	// answering left the administrator on <body>.
+	//
+	// Nothing else can start a write in the meantime: the dialog is
+	// modal, which is a stronger interlock than the flag was.
 	#confirm(
 		violations: Violation[],
 		canRaiseCapacity: boolean,
@@ -460,6 +465,11 @@ export class AdminData {
 		this.#outstanding = 0
 		this.busy = false
 
+		// #focused is deliberately left as it is: it still names the
+		// button that started this write, and the finally in run() will
+		// put the focus back there once the answer has been dealt with.
+		// Restoring it here would only lose it again the moment the
+		// dialog took the focus.
 		return new Promise<ViolationAnswer>((resolve): void => {
 			this.pendingViolations = {
 				violations,

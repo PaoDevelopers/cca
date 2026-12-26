@@ -56,8 +56,7 @@ export function enroll(courseId: string): Promise<Enrollment[]> {
 	return writeEnrollments("PUT", { course_id: courseId })
 }
 
-// Declining an invitation is dropping it: an invitation is an
-// enrollment the student may drop, not a separate kind of thing.
+// Works on any enrollment that is not locked, whoever made it.
 export function drop(courseId: string): Promise<Enrollment[]> {
 	return writeEnrollments("DELETE", { course_id: courseId })
 }
