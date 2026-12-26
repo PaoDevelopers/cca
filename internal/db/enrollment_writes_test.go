@@ -368,24 +368,3 @@ func TestAcceptingSomeViolationsRefusesTheRest(t *testing.T) {
 		t.Fatalf("accepting every code was still refused: %v", err)
 	}
 }
-
-func TestParseEnrollmentPolicies(t *testing.T) {
-	t.Parallel()
-	_, q := fresh(t)
-
-	got, err := q.ParseEnrollmentPolicies(context.Background(), []string{
-		"", "   ", "Pre-coded", "pre-coded", "Own pick", "OWN PICK",
-		"Admin added", "Admin Added", "Force",
-	})
-	if err != nil {
-		t.Fatalf("ParseEnrollmentPolicies: %v", err)
-	}
-
-	want := []string{
-		"Pre-coded", "Pre-coded", "Pre-coded", "Pre-coded",
-		"Own pick", "Own pick", "Admin added", "Admin added", "",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-}

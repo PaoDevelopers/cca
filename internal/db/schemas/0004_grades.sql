@@ -9,7 +9,7 @@ CREATE TABLE grades (
 
 	-- The enrollment window:
 	-- students in this grade may act
-	-- (add, drop, or swap enrollments, including declining invitations)
+	-- (add, drop, or swap enrollments)
 	-- if and only if opens_at <= now() < closes_at.
 	-- A NULL opens_at means the window is closed;
 	-- a NULL closes_at means it never closes once open.

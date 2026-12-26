@@ -14,12 +14,12 @@ import (
 // the rules an edit re-judges and the ones it must leave alone,
 // and deletion.
 
-// seedCourses: MAIN meets MON1 and holds s1 (F, Y9, charging),
-// s2 (M, Y9, not charging) and s3 (M, Y10, not charging).
+// seedCourses: MAIN meets MON1 and holds s1 (F, Y9),
+// s2 (M, Y9) and s3 (M, Y10).
 // OTHER meets TUE1 and holds s2, so growing MAIN into TUE1 clashes.
 // GIRLS is restricted to F and holds s2 on an accepted violation,
 // so any edit that re-judges too widely will resurface it.
-// Y9 caps the budget at 3 periods, which only s1 charges against.
+// Y9 caps the budget at 3 periods.
 func seedCourses(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -21,7 +20,7 @@ import (
 // Out it is for a person to read, carrying student names, grades,
 // course names, terms and one row per period the course meets in. In,
 // only course_id, student_id, student_droppable and policy decide
-// anything — blank policy defaults to Pre-coded in SQL. The export shape and
+// anything — blank policy defaults to Pre-coded. The export shape and
 // PowerSchool's XLSX layout (powerschool.go) are both accepted on the
 // way back in so export, edit, re-import round-trips cleanly.
 //
@@ -43,7 +42,7 @@ var enrollmentExportColumns = []string{
 }
 
 // A minimal pre-coded upload; every new row is droppable and defaults
-// to Pre-coded in SQL.
+// to Pre-coded.
 //
 //nolint:gochecknoglobals
 var enrollmentImportColumnsMinimal = []string{
@@ -117,40 +116,41 @@ type placement struct {
 	policy     db.EnrollmentPolicy
 }
 
-// parseEnrollmentRows resolves every row's policy cell through SQL
-// (blank -> Pre-coded, case-insensitive known labels, anything else
-// reported against its row).
-func parseEnrollmentRows(ctx context.Context, q *db.Queries, rows [][]string) ([]enrollmentRow, error) {
-	if len(rows) == 0 {
-		return nil, nil
+// parsePolicyCell reads a policy label in any case. An empty cell is
+// Pre-coded, which is what an upload is unless it says otherwise.
+func parsePolicyCell(cell string) (db.EnrollmentPolicy, error) {
+	switch strings.ToLower(strings.TrimSpace(cell)) {
+	case "", "pre-coded":
+		return db.EnrollmentPolicyPreCoded, nil
+	case "own pick":
+		return db.EnrollmentPolicyOwnpick, nil
+	case "admin added":
+		return db.EnrollmentPolicyAdminadded, nil
 	}
 
-	raw := make([]string, len(rows))
-	for i, row := range rows {
-		raw[i] = row[3]
-	}
+	return "", fmt.Errorf("%w: expected Pre-coded, Own pick or Admin added, got %s",
+		errBadCell, strconv.Quote(cell))
+}
 
-	parsed, err := q.ParseEnrollmentPolicies(ctx, raw)
-	if err != nil {
-		return nil, fmt.Errorf("parse enrollment policies: %w", err)
-	}
-
+func parseEnrollmentRows(rows [][]string) ([]enrollmentRow, error) {
 	out := make([]enrollmentRow, len(rows))
-	for i, row := range rows {
-		if parsed[i] == "" {
-			return nil, rowError(i, "policy: must be Pre-coded, Own pick, or Admin added")
-		}
 
+	for i, row := range rows {
 		droppable, err := parseBoolCell(row[2])
 		if err != nil {
 			return nil, rowError(i, "student_droppable: "+err.Error())
+		}
+
+		policy, err := parsePolicyCell(row[3])
+		if err != nil {
+			return nil, rowError(i, "policy: "+err.Error())
 		}
 
 		out[i] = enrollmentRow{
 			courseID:  row[0],
 			studentID: row[1],
 			droppable: droppable,
-			policy:    db.EnrollmentPolicy(parsed[i]),
+			policy:    policy,
 		}
 	}
 
@@ -259,7 +259,7 @@ func reduceExportRows(rows [][]string) [][]string {
 }
 
 // fillImportRows widens the minimal shape to the import's four columns:
-// droppable, with a blank policy, which SQL maps to Pre-coded.
+// droppable, with a blank policy, which reads as Pre-coded.
 func fillImportRows(rows [][]string) [][]string {
 	out := make([][]string, len(rows))
 	for i, row := range rows {
@@ -452,6 +452,13 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 		rawRows = fillImportRows(rawRows)
 	}
 
+	rows, err := parseEnrollmentRows(rawRows)
+	if err != nil {
+		app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
+
+		return
+	}
+
 	check := r.MultipartForm.Value["check"] != nil
 	accept := formList(r.MultipartForm.Value["accept"])
 	drop := formList(r.MultipartForm.Value["drop"])
@@ -473,17 +480,6 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	}()
 
 	qtx := app.queries.WithTx(tx)
-
-	rows, err := parseEnrollmentRows(ctx, qtx, rawRows)
-	if err != nil {
-		if errors.Is(err, errBadCell) {
-			app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
-		} else {
-			app.apiDBError(r, w, err, slog.String("admin_username", aui.Username))
-		}
-
-		return
-	}
 
 	if hold {
 		later = nil

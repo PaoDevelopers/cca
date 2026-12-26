@@ -14,8 +14,7 @@ import (
 
 // seedEnrollmentViews: TWICE meets twice a week (charges 2),
 // ONCE once (charges 1), UNSCHED has no periods (charges 0,
-// satisfies nothing). s1 holds an own pick charging 2, an invited
-// non-charging ART placement, and an unscheduled charging pick;
+// satisfies nothing). s1 holds all three, one under each label;
 // s2 has no enrollments at all.
 func seedEnrollmentViews(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -169,7 +168,7 @@ func TestRequirementSatisfaction(t *testing.T) {
 		t.Fatalf("meeting a requirement exactly must count as met: %+v", r)
 	}
 
-	// The invited ART placement must satisfy requirements;
+	// The Pre-coded ART placement must satisfy requirements;
 	// unscheduled CULTURE must not.
 	if r := get("s1", broad); r.SatisfiedPeriods != 3 || r.Met {
 		t.Fatalf("occupancy-is-occupancy violated: %+v", r)

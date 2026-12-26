@@ -364,13 +364,13 @@ WHERE e.student_id = p_student_id
 END;
 
 -- One student's budget, judged once.
--- Budget is the sum over all of a student's charging enrollments,
+-- Budget is the sum over all of a student's enrollments,
 -- so judging per enrollment would report the same fact repeatedly.
 -- The rule is evaluated through an arbitrary one of those
 -- enrollments (the lowest course id): enrollment_violations sums
 -- them all regardless of which is nominally the subject, and the
 -- code it produces names the student alone.
--- A student with nothing charging has no budget to exceed,
+-- A student with no enrollments has no budget to exceed,
 -- and the HAVING makes the subquery empty rather than passing a
 -- NULL course into the rule.
 CREATE FUNCTION student_budget_violation(
@@ -473,7 +473,7 @@ END;
 
 -- A student enrolls themselves.
 -- Judged by judge_self_enrollment, giving nothing up.
--- Always creates a droppable, charging row.
+-- Always creates a droppable row.
 CREATE FUNCTION self_enroll(
 	p_student_id localpart,
 	p_course_id entity_id

@@ -56,8 +56,8 @@ func violations(student, course string, disregard ...string) db.EnrollmentViolat
 // ARTMON: ART, MON1 (clashes with TWICE), roomy, unrestricted.
 // TINY: capacity 1, unrestricted, WED1.
 // GIRLS: allows F only; Y9GRADE: allows Y9 only; both WED1, roomy.
-// s1 (F, Y9, cap 4) takes TWICE charging 2;
-// s2 (M, Y9) takes the only TINY seat, not charging;
+// s1 (F, Y9, cap 4) takes TWICE, charging 2;
+// s2 (M, Y9) takes the only TINY seat, charging 1;
 // s3 (M, Y10, no cap) takes nothing.
 func seedViolations(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()

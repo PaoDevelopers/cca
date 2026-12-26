@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/PaoDevelopers/cca/internal/db"
 )
 
 // upload builds the multipart request an administrator's browser
@@ -532,5 +534,29 @@ func TestFormListReadsLinesAndRepeatedFields(t *testing.T) {
 	got := formList([]string{"BB:s1\nBB:s2\r\n\n", "CH:s3"})
 	if want := []string{"BB:s1", "BB:s2", "CH:s3"}; !slices.Equal(got, want) {
 		t.Errorf("formList = %q, want %q", got, want)
+	}
+}
+
+func TestParseEnrollmentRows(t *testing.T) {
+	t.Parallel()
+
+	for cell, want := range map[string]db.EnrollmentPolicy{
+		"": "Pre-coded", "   ": "Pre-coded", "pre-coded": "Pre-coded",
+		"Own pick": "Own pick", "OWN PICK": "Own pick",
+		"Admin added": "Admin added", "Admin Added": "Admin added",
+	} {
+		rows, err := parseEnrollmentRows([][]string{{"CH", "s1", "false", cell}})
+		if err != nil || rows[0] != (enrollmentRow{"CH", "s1", false, want}) {
+			t.Errorf("policy %q read as %+v (%v), want %q", cell, rows, err, want)
+		}
+	}
+
+	good := []string{"CH", "s1", "true", ""}
+	for _, bad := range [][]string{{"CH", "s2", "true", "Force"}, {"CH", "s2", "maybe", ""}} {
+		// Row 3: the header is row 1 and the good row is row 2.
+		_, err := parseEnrollmentRows([][]string{good, bad})
+		if !errors.Is(err, errBadCell) || !strings.Contains(err.Error(), "row 3") {
+			t.Errorf("%v gave %v, want a bad cell on row 3", bad, err)
+		}
 	}
 }

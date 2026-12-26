@@ -70,9 +70,9 @@ JOIN grades g ON g.id = s.grade_id;
 --
 -- satisfied_periods counts the periods of the student's enrollments
 -- in courses whose category is in the requirement's member set,
--- whatever the enrollment's policy bits:
+-- whatever the enrollment's policy label or lock:
 -- occupancy is occupancy,
--- so an invited placement satisfies requirements
+-- so an administrator's placement satisfies requirements
 -- exactly like an own pick.
 -- Unscheduled courses contribute no periods.
 --

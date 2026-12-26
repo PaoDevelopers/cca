@@ -21,21 +21,6 @@ CREATE TYPE review_status AS ENUM
 CREATE TYPE enrollment_policy AS ENUM
 	('Pre-coded', 'Own pick', 'Admin added');
 
--- Reads a policy cell from an import spreadsheet: blank defaults to
--- 'Pre-coded', and known labels match case-insensitively (so both
--- 'Admin added' and 'Admin Added' are accepted). Returns NULL for an
--- unrecognised value so the caller can report the offending row.
-CREATE FUNCTION try_parse_enrollment_policy(p_raw TEXT)
-RETURNS enrollment_policy
-LANGUAGE sql IMMUTABLE STRICT
-RETURN CASE lower(btrim(p_raw))
-	WHEN '' THEN 'Pre-coded'::enrollment_policy
-	WHEN 'pre-coded' THEN 'Pre-coded'::enrollment_policy
-	WHEN 'own pick' THEN 'Own pick'::enrollment_policy
-	WHEN 'admin added' THEN 'Admin added'::enrollment_policy
-	ELSE NULL::enrollment_policy
-END;
-
 -- The technical key of an entity (category, grade, period, course),
 -- spoken by every machine interface
 -- (imports, API payloads, violation codes, logs).

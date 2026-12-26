@@ -7,7 +7,7 @@ against a live database, since there are no automatic migrations.
 
 ## Enrollment policy labels and capacity raising
 
-Fingerprint `972fd7a0…719d`. **Schema version 3 → 4.**
+Fingerprint `4fc3084a…0e6e`. **Schema version 3 → 4.**
 
 Drops `counts_toward_budget` from `enrollments` and
 `pending_enrollments`, and labels each row with the `enrollment_policy`
@@ -19,8 +19,7 @@ after it. `place_enrollments` gains an optional
 `p_raise_capacity_students` array to raise a capped course's capacity to
 fit kept enrollments inside the same transaction, and
 `set_enrollment_policy` drops `p_accept` because neither the label nor
-the lock is any rule's input. `try_parse_enrollment_policy` parses spreadsheet policy
-cells in SQL (blank defaults to `Pre-coded`).
+the lock is any rule's input.
 
 Enrollments that were exempt from the budget start charging it, which
 can put a student over their grade's cap. Nothing is removed, but such a
@@ -75,7 +74,6 @@ ALTER TABLE pending_enrollments ADD COLUMN policy enrollment_policy NOT NULL DEF
 ALTER TABLE pending_enrollments ALTER COLUMN policy DROP DEFAULT;
 ALTER TABLE pending_enrollments DROP COLUMN counts_toward_budget;
 SQL
-  sed -n '/^CREATE FUNCTION try_parse_enrollment_policy/,/^END;$/p' internal/db/schemas/0002_types.sql
   cat internal/db/schemas/0011_enrollment_views.sql
   cat internal/db/schemas/0012_enrollment_violations.sql
   sed 's/^CREATE FUNCTION /CREATE OR REPLACE FUNCTION /' internal/db/schemas/0013_enrollment_writes.sql

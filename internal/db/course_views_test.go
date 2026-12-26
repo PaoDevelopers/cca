@@ -104,7 +104,7 @@ func TestCourseViewEmptyAndPopulatedShapes(t *testing.T) {
 	// The populated cases.
 	full := courseByID(t, q, "FULL")
 	if full.CurrentStudents != 2 {
-		t.Fatalf("every enrollment counts, whatever its policy bits; got %d", full.CurrentStudents)
+		t.Fatalf("every enrollment counts, whatever its label; got %d", full.CurrentStudents)
 	}
 
 	if !slices.Equal(full.PeriodIds, []string{"TUE1", "MON1"}) {

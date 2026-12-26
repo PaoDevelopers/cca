@@ -47,13 +47,6 @@ ORDER BY student_id, course_id, period_sort_order NULLS FIRST, period_id;
 SELECT set_enrollment_policy($1, $2, sqlc.narg(p_policy),
 	sqlc.narg(p_student_droppable));
 
--- Parses policy cells of an import spreadsheet in the file's order;
--- blank defaults to 'Pre-coded' and unknown text comes back ''.
--- name: ParseEnrollmentPolicies :many
-SELECT COALESCE(try_parse_enrollment_policy(u.val)::TEXT, '')::TEXT AS policy
-FROM unnest(sqlc.arg(values)::TEXT[]) WITH ORDINALITY AS u (val, ord)
-ORDER BY u.ord;
-
 -- Import rows set aside to decide later; see 0008. A draft holds only
 -- seats not taken: one enrolled since, by the student or by hand, is
 -- settled, and resuming it would overwrite that enrollment's policy.
