@@ -2130,7 +2130,7 @@ BK,${subjects.bob},true,
 				.click()
 			await dialog
 				.getByRole("button", {
-					name: "Keep all full & raise capacity",
+					name: "Raise capacity for all full courses",
 				})
 				.click()
 			await dialog.getByText("3 of 3 decided", { exact: true }).waitFor()

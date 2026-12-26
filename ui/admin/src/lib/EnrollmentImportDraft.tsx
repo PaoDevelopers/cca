@@ -319,7 +319,7 @@ export function EnrollmentImportDraft({
 									size="sm"
 									onClick={keepAllFullAndRaise}
 								>
-									Keep all full &amp; raise capacity
+									Raise capacity for all full courses
 								</Button>
 							)}
 							<Button
