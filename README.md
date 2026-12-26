@@ -71,7 +71,7 @@ From the CCA department's December 2026 requests.
 Ranked by urgency, then by what blocks what, then by effort;
 work from the top.
 
-### P1: PowerSchool exports and what they need
+### P1: PowerSchool exports and import clashes
 
 - [x] Enrollments export in PowerSchool's format,
       ideally the same format as the pre-coded import,
@@ -82,12 +82,12 @@ work from the top.
       a student leader or someone external.
       Blocks the activities export; does not need the staff list.
 - [ ] Activities export in PowerSchool's format.
-
-### P2: Saves manual work on every import
-
 - [ ] Keep all clashes at once, rather than one by one.
 - [ ] When keeping a student in a full course,
       offer to raise its capacity to fit.
+
+### P2: Enrollment policy
+
 - [ ] Replace the enrollment policy labels with
       Pre-coded (uploads), Own pick (students' own) and Admin added (staff).
       All count towards requirements; students do not see them.
