@@ -16,15 +16,15 @@ import (
 // The enrollment spreadsheet, in and out.
 //
 // These are the one pair that does not match, and deliberately so. Out
-// it is the PowerSchool hand-off, so it carries names and terms nobody
+// it is for a person to read, so it carries names and terms nobody
 // imports and repeats an enrollment once per period the course meets
-// in — that is the shape the other system wants. In, only four columns
-// decide anything.
+// in. In, only four columns decide anything. The PowerSchool hand-off
+// is a third shape; see powerschool.go.
 //
 // An administrator has no reason to know that. They export, edit in a
 // spreadsheet, and upload the file they were handed, so the import
-// accepts either shape and reduces the wide one: the columns it does
-// not need are dropped, and the repeated rows for one enrollment
+// accepts any of the shapes and reduces the wide one: the columns it
+// does not need are dropped, and the repeated rows for one enrollment
 // collapse back into the one enrollment they describe.
 //
 //nolint:gochecknoglobals
@@ -365,15 +365,27 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	}
 
 	rows, shape, err := readSpreadsheetUploadAny(w, r,
-		enrollmentImportColumns, enrollmentExportColumns)
+		enrollmentImportColumns, enrollmentExportColumns, powerSchoolColumns)
 	if err != nil {
 		app.spreadsheetUploadError(r, w, err, slog.String("admin_username", aui.Username))
 
 		return
 	}
 
-	if shape == 1 {
+	statesPolicy := true
+
+	switch shape {
+	case 1:
 		rows = reduceExportRows(rows)
+	case 2:
+		statesPolicy = false
+
+		rows, err = powerSchoolImportRows(rows, app.config.PowerSchool.CourseID)
+		if err != nil {
+			app.apiBadRequest(r, w, err.Error(), err, slog.String("admin_username", aui.Username))
+
+			return
+		}
 	}
 
 	check := r.MultipartForm.Value["check"] != nil
@@ -508,7 +520,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 	// and is left alone, or it exists with a different policy and the
 	// file's policy is applied. The last is the file stating the
 	// arrangement it wants, exactly as the course and roster imports
-	// do; nothing is silently overwritten that the file did not name.
+	// do; nothing is silently overwritten that the file did not name. A
+	// PowerSchool file states no policy, so it never does the last.
 	//
 	// A held file places nothing, so it has nothing to compare.
 	var existing []db.VEnrollment
@@ -540,8 +553,8 @@ func (app *Server) handleAdmEnrollmentsImport(w http.ResponseWriter, r *http.Req
 			switch {
 			case !already:
 				fresh = append(fresh, id)
-			case held.StudentDroppable != group.droppable ||
-				held.CountsTowardBudget != group.budgeted:
+			case statesPolicy && (held.StudentDroppable != group.droppable ||
+				held.CountsTowardBudget != group.budgeted):
 				repolicy = append(repolicy, id)
 			}
 		}

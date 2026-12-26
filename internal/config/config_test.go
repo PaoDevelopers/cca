@@ -47,6 +47,10 @@ oidc {
 	jwks https://example.invalid/keys
 }
 
+powerschool {
+	course_id SJCCA
+}
+
 admins {
 	someone
 }
@@ -152,6 +156,7 @@ func TestSettingsThatCannotBeAbsentAreChecked(t *testing.T) {
 		},
 		{"oidc.client", "client c", `client ""`},
 		{"oidc.jwks", "jwks https://example.invalid/keys", `jwks ""`},
+		{"powerschool.course_id", "course_id SJCCA", `course_id ""`},
 		{"admins", "\tsomeone\n", ""},
 	} {
 		body := strings.Replace(good, missing.line, missing.bare, 1)

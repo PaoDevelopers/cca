@@ -88,6 +88,10 @@ oidc {
 	jwks http://127.0.0.1:1/jwks
 }
 
+powerschool {
+	course_id SJCCA
+}
+
 admins {
 	e2e.admin
 }

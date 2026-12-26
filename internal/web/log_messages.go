@@ -57,6 +57,7 @@ const (
 	logMsgAdminEnrollmentsRemove         = "admin.enrollments.remove"
 	logMsgAdminEnrollmentsImport         = "admin.enrollments.import"
 	logMsgAdminEnrollmentsExport         = "admin.enrollments.export"
+	logMsgAdminEnrollmentsPowerSchool    = "admin.enrollments.export.powerschool"
 	logMsgAdminEnrollmentsPendingDiscard = "admin.enrollments.pending.discard"
 	logMsgAdminDataClear                 = "admin.data.clear"
 	logMsgWindowTimerArmed               = "window.timer.armed"

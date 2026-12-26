@@ -90,12 +90,13 @@ func readSpreadsheetUpload(w http.ResponseWriter, r *http.Request, expected []st
 // of them it was.
 //
 // The enrollments spreadsheet is the reason. What the export produces
-// is not what the import wants — the export carries names, terms and
-// one row per period, because it is the hand-off to PowerSchool, while
-// the import wants the four columns that actually decide anything. An
-// administrator does not know that, and has no reason to: they export,
-// edit in a spreadsheet, and upload the file they were given back. So
-// both shapes are accepted, and the caller maps whichever arrived.
+// is not what the import wants — the CSV export carries names, terms
+// and one row per period, for a person to read, and the PowerSchool
+// export is PowerSchool's own three columns, while the import wants the
+// four columns that actually decide anything. An administrator does not
+// know that, and has no reason to: they export, edit in a spreadsheet,
+// and upload the file they were given back. So every shape is accepted,
+// and the caller maps whichever arrived.
 func readSpreadsheetUploadAny(
 	w http.ResponseWriter, r *http.Request, shapes ...[]string,
 ) ([][]string, int, error) {

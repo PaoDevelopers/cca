@@ -24,7 +24,7 @@ interface Props {
 
 const confirmation = "I confirm that I wish to destroy all data here."
 
-const linkClass =
+export const linkClass =
 	"text-sm font-medium underline underline-offset-4 hover:text-primary"
 
 export function DataTools({
