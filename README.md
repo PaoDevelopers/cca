@@ -73,7 +73,7 @@ work from the top.
 
 ### P1: PowerSchool exports and what they need
 
-- [ ] Enrollments export in PowerSchool's format,
+- [x] Enrollments export in PowerSchool's format,
       ideally the same format as the pre-coded import,
       so one file updates both ways.
       Small: `/admin/api/enrollments/export` already re-imports here;
