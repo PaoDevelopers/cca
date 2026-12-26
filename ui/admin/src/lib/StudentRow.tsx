@@ -4,7 +4,7 @@ import { Checkbox } from "@common/components/ui/input"
 import { Badge } from "@common/components/ui/badge"
 import { Button } from "@common/components/ui/button"
 import { TableCell, TableRow } from "@common/components/ui/table"
-import type { Course, Enrollment } from "@common/types"
+import type { AdminEnrollment, Course } from "@common/types"
 import { memo, type ReactElement } from "react"
 import { AdminSchedule } from "./AdminSchedule"
 import { ConfirmDelete } from "./ConfirmDelete"
@@ -20,7 +20,7 @@ interface Props {
 	scheduleOpen: boolean
 	periods: string[]
 	courses: Course[]
-	enrollments: Enrollment[]
+	enrollments: AdminEnrollment[]
 	onedit: () => void
 	ondelete: () => void
 	onimpersonate: () => void

@@ -176,21 +176,21 @@ func TestEnrollmentKeysAndCascades(t *testing.T) {
 			VALUES ('WEBDEV', 'A', '', 20, FALSE, '', '', '', 'Season', '', 'SPORT'),
 				('CHESS', 'B', '', 20, FALSE, '', '', '', 'Season', '', 'SPORT')`)
 
-	// All four policy combinations are legal.
-	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-		('s22537', 'WEBDEV', TRUE, TRUE),
-		('s22537', 'CHESS', TRUE, FALSE),
-		('runxi.yu', 'WEBDEV', FALSE, FALSE),
-		('runxi.yu', 'CHESS', FALSE, TRUE)`)
+	// All three policy labels are legal.
+	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, policy) VALUES
+		('s22537', 'WEBDEV', 'Own pick'),
+		('s22537', 'CHESS', 'Pre-coded'),
+		('runxi.yu', 'WEBDEV', 'Admin added'),
+		('runxi.yu', 'CHESS', 'Pre-coded')`)
 
 	// One enrollment per student per course.
-	expectExec(t, pool, "23505", `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s22537', 'WEBDEV', FALSE, FALSE)`)
+	expectExec(t, pool, "23505", `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s22537', 'WEBDEV', 'Admin added')`)
 	// Enrollments reference real students and courses.
-	expectExec(t, pool, "23503", `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('nobody', 'WEBDEV', TRUE, TRUE)`)
-	expectExec(t, pool, "23503", `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s22537', 'NOPE', TRUE, TRUE)`)
+	expectExec(t, pool, "23503", `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('nobody', 'WEBDEV', 'Own pick')`)
+	expectExec(t, pool, "23503", `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s22537', 'NOPE', 'Own pick')`)
 	// A student with enrollments cannot be deleted from under them.
 	expectExec(t, pool, "23503", `DELETE FROM students WHERE id = 's22537'`)
 

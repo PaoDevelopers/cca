@@ -210,6 +210,7 @@ function Shell(): ReactElement {
 			{data.pendingViolations !== null && (
 				<ViolationDialog
 					violations={data.pendingViolations.violations}
+					canRaiseCapacity={data.pendingViolations.canRaiseCapacity}
 					answer={data.pendingViolations.answer}
 				/>
 			)}

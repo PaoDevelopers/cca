@@ -447,8 +447,8 @@ export function GradeCard({
 			<span className="text-sm font-medium">Period budget</span>
 			<Help label="Explain the period budget">
 				The number of periods a student in this grade may occupy with
-				budgeted enrollments. A course meeting twice a week counts 2.
-				Leave empty for no cap.
+				enrollments. A course meeting twice a week counts 2. Leave empty
+				for no cap.
 			</Help>
 			<Input
 				type="number"

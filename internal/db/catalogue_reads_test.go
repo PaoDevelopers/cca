@@ -20,11 +20,7 @@ import (
 func courseViolations(t *testing.T, q *db.Queries, student string) map[string][]string {
 	t.Helper()
 
-	rows, err := q.StudentCourseViolations(context.Background(),
-		db.StudentCourseViolationsParams{
-			PStudentID:          student,
-			PCountsTowardBudget: true,
-		})
+	rows, err := q.StudentCourseViolations(context.Background(), student)
 	if err != nil {
 		t.Fatalf("StudentCourseViolations: %v", err)
 	}
@@ -71,21 +67,19 @@ func TestStudentCourseViolationsAgreesWithPerCourse(t *testing.T) {
 			('MIXED', 'Y9'), ('MIXED', 'Y10');
 		INSERT INTO students (id, name, grade_id, legal_sex) VALUES
 			('s4', 'Student Four', 'Y9', 'X');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-			('s4', 'TWICE', FALSE, TRUE), ('s4', 'WIDE', FALSE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s4', 'TWICE', 'Admin added'), ('s4', 'WIDE', 'Admin added')`)
 
 	const judged = `
-		SELECT s.id, b.charging, v.*
+		SELECT s.id, v.*
 		FROM students s
-		CROSS JOIN (VALUES (TRUE), (FALSE)) b (charging)
-		CROSS JOIN student_course_violations(s.id, b.charging) v`
+		CROSS JOIN student_course_violations(s.id) v`
 
 	const perCourse = `
-		SELECT s.id, b.charging, c.id::TEXT, v.*
+		SELECT s.id, c.id::TEXT, v.*
 		FROM students s
-		CROSS JOIN (VALUES (TRUE), (FALSE)) b (charging)
 		CROSS JOIN courses c
-		CROSS JOIN enrollment_violations(s.id, c.id, b.charging, '{}') v
+		CROSS JOIN enrollment_violations(s.id, c.id, '{}') v
 		WHERE NOT EXISTS (SELECT 1 FROM enrollments e
 			WHERE e.student_id = s.id AND e.course_id = c.id)`
 
@@ -182,8 +176,8 @@ func TestExportEnrollments(t *testing.T) {
 	exec(t, pool, `INSERT INTO courses (id, name, description, max_students,
 			invite_only, teacher, teacher_email, location, term, cost, category_id)
 		VALUES ('PENDING', 'Not yet scheduled', '', 10, FALSE, '', '', '', 'Year', '', 'ART');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s3', 'PENDING', FALSE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s3', 'PENDING', 'Admin added')`)
 
 	rows, err := q.GetEnrollmentsExport(context.Background())
 	if err != nil {
@@ -216,18 +210,14 @@ func TestExportEnrollments(t *testing.T) {
 	}
 
 	// The denormalised columns carry the names the spreadsheet needs,
-	// and the policy bits survive.
+	// and the policy survives.
 	for _, r := range rows {
 		if r.StudentName == "" || r.CourseName == "" {
 			t.Errorf("export row missing display names: %+v", r)
 		}
 
-		if r.StudentID == "s3" && !r.CountsTowardBudget {
-			t.Errorf("s3/PENDING should count toward budget: %+v", r)
-		}
-
-		if r.StudentID == "s3" && r.StudentDroppable {
-			t.Errorf("s3/PENDING should not be student-droppable: %+v", r)
+		if r.StudentID == "s3" && r.Policy != db.EnrollmentPolicyAdminadded {
+			t.Errorf("s3/PENDING policy = %q, want Admin added", r.Policy)
 		}
 	}
 }

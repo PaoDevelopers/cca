@@ -5,6 +5,83 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
+## Enrollment policy labels and capacity raising
+
+Fingerprint `4d42b9eb…5f63`. **Schema version 3 → 4.**
+
+Drops `counts_toward_budget` from `enrollments` and
+`pending_enrollments`, and labels each row with the `enrollment_policy`
+enum (`Pre-coded`, `Own pick`, `Admin added`). Every enrollment now
+charges the student's period budget and counts toward requirements;
+policy labels are hidden from students. `student_droppable` stays, so a
+placement students could not drop before the upgrade is still locked
+after it. `place_enrollments` gains an optional
+`p_raise_capacity_students` array to raise a capped course's capacity to
+fit kept enrollments inside the same transaction, and
+`set_enrollment_policy` drops `p_accept` because neither the label nor
+the lock is any rule's input.
+
+Enrollments that were exempt from the budget start charging it, which
+can put a student over their grade's cap. Nothing is removed, but such a
+student cannot add a course, or swap one for another of the same length,
+until they are back under it. List them first, while the old schema is
+still in place:
+
+```sh
+psql cca <<'SQL'
+SELECT s.id, s.grade_id,
+	count(*) FILTER (WHERE e.counts_toward_budget) AS charged_now,
+	count(*) AS charged_after,
+	g.max_budgeted_periods
+FROM enrollments e
+JOIN students s ON s.id = e.student_id
+JOIN grades g ON g.id = s.grade_id
+JOIN course_periods cp ON cp.course_id = e.course_id
+GROUP BY s.id, s.grade_id, g.max_budgeted_periods
+HAVING count(*) > g.max_budgeted_periods
+	AND count(*) FILTER (WHERE NOT e.counts_toward_budget) > 0
+ORDER BY s.grade_id, s.id;
+SQL
+```
+
+The version moves because `counts_toward_budget` and the old function
+signatures are gone. Stop `cca`, apply the upgrade in one
+transaction, and start the new binary:
+
+```sh
+{ cat <<'SQL'
+CREATE TYPE enrollment_policy AS ENUM ('Pre-coded', 'Own pick', 'Admin added');
+DROP VIEW v_export_enrollments;
+DROP VIEW v_enrollments;
+DROP VIEW v_student_status;
+DROP VIEW v_student_requirements;
+DROP FUNCTION set_enrollment_policy(entity_id, TEXT[], BOOLEAN, BOOLEAN, TEXT[]);
+DROP FUNCTION place_enrollments(entity_id, TEXT[], BOOLEAN, BOOLEAN, TEXT[]);
+DROP FUNCTION student_budget_violation(localpart, TEXT[]);
+DROP FUNCTION student_enrollment_violations(localpart, TEXT[], TEXT[]);
+DROP FUNCTION course_enrollee_violations(entity_id, TEXT[], TEXT[]);
+DROP FUNCTION unaccepted_violations(localpart, entity_id, BOOLEAN, TEXT[], TEXT[]);
+DROP FUNCTION student_course_violations(localpart, BOOLEAN);
+DROP FUNCTION enrollment_violations(localpart, entity_id, BOOLEAN, TEXT[]);
+ALTER TABLE enrollments ADD COLUMN policy enrollment_policy;
+UPDATE enrollments SET policy = CASE
+	WHEN student_droppable AND counts_toward_budget THEN 'Own pick'::enrollment_policy
+	ELSE 'Admin added'::enrollment_policy
+END;
+ALTER TABLE enrollments ALTER COLUMN policy SET NOT NULL;
+ALTER TABLE enrollments DROP COLUMN counts_toward_budget;
+ALTER TABLE enrollments ALTER COLUMN student_droppable SET DEFAULT TRUE;
+ALTER TABLE pending_enrollments ADD COLUMN policy enrollment_policy NOT NULL DEFAULT 'Pre-coded';
+ALTER TABLE pending_enrollments ALTER COLUMN policy DROP DEFAULT;
+ALTER TABLE pending_enrollments DROP COLUMN counts_toward_budget;
+SQL
+  cat internal/db/schemas/0011_enrollment_views.sql
+  cat internal/db/schemas/0012_enrollment_violations.sql
+  sed 's/^CREATE FUNCTION /CREATE OR REPLACE FUNCTION /' internal/db/schemas/0013_enrollment_writes.sql
+  echo 'UPDATE schema_version SET version = 4 WHERE singleton;'
+} | psql -v ON_ERROR_STOP=1 -1 cca
+```
+
 ## Staff course planning
 
 Fingerprint `4f0316b0…b689`. **Schema version 2 → 3.**

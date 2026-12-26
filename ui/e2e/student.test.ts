@@ -65,9 +65,8 @@ describe("student", (): void => {
 				(requirement_category_id, category_id)
 			SELECT id, 'SPORT' FROM requirement;
 
-			INSERT INTO enrollments
-				(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ('s1001', 'BB', TRUE, TRUE);
+			INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1001', 'BB', 'Own pick');
 		`)
 
 		try {
@@ -594,8 +593,8 @@ describe("student", (): void => {
 
 		stack.exec(
 			`INSERT INTO enrollments
-				(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ('s1001', 'BB', FALSE, TRUE)`,
+				(student_id, course_id, student_droppable, policy)
+			VALUES ('s1001', 'BB', FALSE, 'Admin added')`,
 		)
 
 		try {
@@ -621,6 +620,42 @@ describe("student", (): void => {
 		}
 	})
 
+	// Students may drop or swap out a Pre-coded enrollment while their
+	// window is open, and policy labels are never exposed to them.
+	it("lets students swap a Pre-coded enrollment and hides policy labels", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+
+		stack.exec(
+			`INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1001', 'BB', 'Pre-coded')`,
+		)
+
+		try {
+			const page = await studentPage()
+			const mine = (await (
+				await page.request.get("/student/api/my_enrollments")
+			).json()) as Array<Record<string, unknown>>
+			assert.equal(mine.length, 1)
+			assert.equal("policy" in (mine[0] ?? {}), false)
+
+			await openAvailable(page)
+
+			const baking = page.locator("article.card", { hasText: "Baking" })
+			await baking
+				.getByText(/Clashes with Basketball \(BB\) in MON1/)
+				.waitFor()
+
+			await baking
+				.getByRole("button", {
+					name: /Swap in\b.*\bBaking clashes with/,
+				})
+				.waitFor()
+		} finally {
+			stack.exec("DELETE FROM enrollments WHERE student_id = 's1001'")
+		}
+	})
+
 	// A student has no accept dialog: a refused write is simply
 	// refused, so the violation payload is the only place the reasons
 	// ever reach them. They used to be shown the server's summary —
@@ -633,9 +668,8 @@ describe("student", (): void => {
 		// so Alice's browser holds a stale count and her enroll is
 		// refused by the server rather than hidden by the client.
 		stack.exec(
-			`INSERT INTO enrollments
-				(student_id, course_id, student_droppable, counts_toward_budget)
-			VALUES ('s1002', 'BB', TRUE, TRUE)`,
+			`INSERT INTO enrollments (student_id, course_id, policy)
+			VALUES ('s1002', 'BB', 'Own pick')`,
 		)
 
 		try {

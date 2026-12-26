@@ -25,8 +25,8 @@ import {
 import { connectEvents } from "@common/events"
 import { AuthError, batchErrorMessage, violationsOf } from "@common/http"
 import type {
+	AdminEnrollment,
 	Category,
-	Enrollment,
 	Grade,
 	Period,
 	Violation,
@@ -69,7 +69,7 @@ export class AdminData {
 	public grades: Grade[] = []
 	public courses: AdminCourse[] = []
 	public students: AdminStudent[] = []
-	public enrollments: Enrollment[] = []
+	public enrollments: AdminEnrollment[] = []
 	public pendingImport: PendingEnrollment[] = []
 
 	// Advisory standing, read from the server rather than derived
@@ -377,9 +377,26 @@ export class AdminData {
 	// confirm is sent back — accepting the whole set, not "override
 	// everything", so a violation that appears between the two
 	// attempts still stops the write.
-	public async runAccepting(
+	public runAccepting(
 		action: (accept: string[]) => Promise<void>,
 		...touched: Resource[]
+	): Promise<boolean> {
+		return this.#runConfirmed(action, false, touched)
+	}
+
+	// The same for placing students, where the dialog can also offer to
+	// raise a full course's capacity to fit.
+	public runPlacing(
+		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
+		...touched: Resource[]
+	): Promise<boolean> {
+		return this.#runConfirmed(action, true, touched)
+	}
+
+	async #runConfirmed(
+		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
+		mayRaiseCapacity: boolean,
+		touched: Resource[],
 	): Promise<boolean> {
 		// Abandoning the dialog is neither success nor failure: nothing
 		// was written and there is nothing to report, but the caller
@@ -390,17 +407,34 @@ export class AdminData {
 		const ran = await this.run(
 			async (): Promise<void> => {
 				try {
-					await action([])
+					await action([], false)
 				} catch (err) {
 					const violations = violationsOf(err)
 					if (violations.length === 0) {
 						throw err
 					}
-					if (!(await this.#confirm(violations))) {
+					const choice = await this.#confirm(
+						violations,
+						mayRaiseCapacity &&
+							violations.some(
+								(v): boolean => v.rule === "capacity",
+							),
+					)
+					if (choice === "cancel") {
 						abandoned = true
 						return
 					}
-					await action(violations.map((v): string => v.code))
+					// Raising the capacity settles those violations, so
+					// they are not accepted as well.
+					const raise = choice === "raise_capacity"
+					await action(
+						violations
+							.filter(
+								(v): boolean => !raise || v.rule !== "capacity",
+							)
+							.map((v): string => v.code),
+						raise,
+					)
 				}
 			},
 			...touched,
@@ -423,7 +457,10 @@ export class AdminData {
 	//
 	// Nothing else can start a write in the meantime: the dialog is
 	// modal, which is a stronger interlock than the flag was.
-	#confirm(violations: Violation[]): Promise<boolean> {
+	#confirm(
+		violations: Violation[],
+		canRaiseCapacity: boolean,
+	): Promise<ViolationAnswer> {
 		const held = this.#outstanding
 		this.#outstanding = 0
 		this.busy = false
@@ -433,15 +470,16 @@ export class AdminData {
 		// put the focus back there once the answer has been dealt with.
 		// Restoring it here would only lose it again the moment the
 		// dialog took the focus.
-		return new Promise<boolean>((resolve): void => {
+		return new Promise<ViolationAnswer>((resolve): void => {
 			this.pendingViolations = {
 				violations,
-				answer: (accepted: boolean): void => {
+				canRaiseCapacity,
+				answer: (choice: ViolationAnswer): void => {
 					this.pendingViolations = null
 					this.#outstanding = held
 					this.busy = held > 0
 					this.#changed()
-					resolve(accepted)
+					resolve(choice)
 				},
 			}
 			this.#changed()
@@ -554,9 +592,12 @@ export class AdminData {
 	}
 }
 
+export type ViolationAnswer = "cancel" | "accept" | "raise_capacity"
+
 export interface PendingViolations {
 	violations: Violation[]
-	answer: (accepted: boolean) => void
+	canRaiseCapacity: boolean
+	answer: (choice: ViolationAnswer) => void
 }
 
 export const AdminDataContext = createContext<AdminData | null>(null)

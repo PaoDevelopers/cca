@@ -12,6 +12,15 @@ CREATE TYPE legal_sex AS ENUM ('F', 'M', 'X');
 CREATE TYPE review_status AS ENUM
 	('Not reviewed', 'Pending', 'Approved', 'Declined');
 
+-- How an enrollment entered the system: uploaded from a pre-coded list,
+-- chosen by the student, or placed by an administrator.
+-- Enum values are display names, as with review_status, shown only to
+-- administrators; students do not see them. All three charge the period
+-- budget and count toward requirements. Whether the student may drop an
+-- enrollment is enrollments.student_droppable, not the label.
+CREATE TYPE enrollment_policy AS ENUM
+	('Pre-coded', 'Own pick', 'Admin added');
+
 -- The technical key of an entity (category, grade, period, course),
 -- spoken by every machine interface
 -- (imports, API payloads, violation codes, logs).

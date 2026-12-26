@@ -128,10 +128,12 @@ func TestTheShippedExamplesUseTheIdentifierFormsTheDomainsRequire(t *testing.T) 
 			t.Errorf("enrollment student %q is not a lowercase email localpart", id)
 		}
 
-		for i, flag := range row[2:] {
-			if flag != "true" && flag != "false" {
-				t.Errorf("enrollment column %d = %q, want true or false", i+3, flag)
-			}
+		if d := row[2]; d != "true" && d != "false" {
+			t.Errorf("enrollment student_droppable = %q, want true or false", d)
+		}
+
+		if p := row[3]; p != "Pre-coded" && p != "Own pick" && p != "Admin added" {
+			t.Errorf("enrollment policy = %q, want Pre-coded, Own pick, or Admin added", p)
 		}
 	}
 }

@@ -13,14 +13,13 @@ import (
 // one name, and its partial failure would have nowhere honest to be
 // reported.
 //
-// The three operations differ in exactly what they can break:
+// The two operations differ in exactly what they can break:
 //
 //	place    every negotiable rule, per student
-//	policy   the budget rule, per student, and only when charging
 //	remove   nothing; removal is monotone
 //
-// so the first two take an accept list and the third does not. None of
-// them opens a transaction here: each database function locks its
+// so only the first takes an accept list. Neither opens
+// a transaction here: each database function locks its
 // course, then its students, in the one global order, so concurrent
 // administrators queue rather than deadlock.
 
@@ -81,20 +80,16 @@ func (app *Server) apiEnrollmentsPendingDiscard(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// placementInput is shared by place and policy: both name a course, a
-// set of students, and the policy the resulting enrollments carry.
 type placementInput struct {
-	CourseID   string   `json:"course_id"`
-	StudentIDs []string `json:"student_ids"`
+	CourseID   string               `json:"course_id"`
+	StudentIDs []string             `json:"student_ids"`
+	Policy     *db.EnrollmentPolicy `json:"policy"`
 
-	// The two bits, spelled out rather than encoded as a type name.
-	// All four combinations are legal and mean different things; the
-	// old three-valued enum could not express "the student's own
-	// committed pick".
-	StudentDroppable   bool `json:"student_droppable"`
-	CountsTowardBudget bool `json:"counts_toward_budget"`
+	// Omitted, the student may drop it.
+	StudentDroppable *bool `json:"student_droppable"`
 
-	Accept []string `json:"accept"`
+	Accept        []string `json:"accept"`
+	RaiseCapacity bool     `json:"raise_capacity"`
 }
 
 func (in placementInput) validate() string {
@@ -116,7 +111,7 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 	in, err := decodeBody[placementInput](w, r)
 	if err != nil {
 		app.apiBadRequest(r, w,
-			`expected {"course_id": "...", "student_ids": [...], "student_droppable": bool, "counts_toward_budget": bool}`, err)
+			`expected {"course_id": "...", "student_ids": [...], "policy": "Admin added", "student_droppable": bool}`, err)
 
 		return
 	}
@@ -125,6 +120,11 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 		app.apiBadRequest(r, w, message, nil)
 
 		return
+	}
+
+	var raiseStudents []string
+	if in.RaiseCapacity {
+		raiseStudents = in.StudentIDs
 	}
 
 	// Deliberately not sorted or deduplicated. Students compete for
@@ -132,11 +132,12 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 	// ordered and earlier elements win; reordering it would change
 	// which students get in when the course fills mid-batch.
 	if err := app.queries.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
-		PCourseID:           in.CourseID,
-		PStudentIds:         in.StudentIDs,
-		PStudentDroppable:   in.StudentDroppable,
-		PCountsTowardBudget: in.CountsTowardBudget,
-		PAccept:             in.Accept,
+		PCourseID:              in.CourseID,
+		PStudentIds:            in.StudentIDs,
+		PPolicy:                pgEnrollmentPolicy(in.Policy),
+		PAccept:                in.Accept,
+		PRaiseCapacityStudents: raiseStudents,
+		PStudentDroppable:      pgBool(in.StudentDroppable),
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
 
@@ -147,62 +148,24 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 		slog.String("admin_username", aui.Username),
 		slog.String("course_id", in.CourseID),
 		slog.Any("student_ids", in.StudentIDs),
-		slog.Bool("student_droppable", in.StudentDroppable),
-		slog.Bool("counts_toward_budget", in.CountsTowardBudget),
+		slog.Any("policy", in.Policy),
+		slog.Any("student_droppable", in.StudentDroppable),
+		slog.Bool("raise_capacity", in.RaiseCapacity),
 		slog.Int("accepted", len(in.Accept)))
 	app.wsHub.BroadcastToStudentsAndAdmins(in.StudentIDs, WSMessage("invalidate_enrollments"))
-	app.broadcastCourseCounts([]string{in.CourseID})
-	w.WriteHeader(http.StatusNoContent)
-}
 
-// Re-policy without releasing the seats: an invitation becomes a
-// placement the student may not decline, or a placement starts (or
-// stops) charging their budget. Remove-and-replace would do neither
-// atomically and would give up the seat in between.
-func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
-	ctx, cancel := writeCtx(r.Context())
-	defer cancel()
-
-	in, err := decodeBody[placementInput](w, r)
-	if err != nil {
-		app.apiBadRequest(r, w,
-			`expected {"course_id": "...", "student_ids": [...], "student_droppable": bool, "counts_toward_budget": bool}`, err)
-
-		return
+	if in.RaiseCapacity {
+		app.wsHub.Broadcast(WSMessage("invalidate_courses"))
+	} else {
+		app.broadcastCourseCounts([]string{in.CourseID})
 	}
 
-	if message := in.validate(); message != "" {
-		app.apiBadRequest(r, w, message, nil)
-
-		return
-	}
-
-	if err := app.queries.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
-		PCourseID:           in.CourseID,
-		PStudentIds:         in.StudentIDs,
-		PStudentDroppable:   in.StudentDroppable,
-		PCountsTowardBudget: in.CountsTowardBudget,
-		PAccept:             in.Accept,
-	}); err != nil {
-		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
-
-		return
-	}
-
-	app.logInfo(r, logMsgAdminEnrollmentsPlace,
-		slog.String("admin_username", aui.Username),
-		slog.String("course_id", in.CourseID),
-		slog.Any("student_ids", in.StudentIDs),
-		slog.Bool("student_droppable", in.StudentDroppable),
-		slog.Bool("counts_toward_budget", in.CountsTowardBudget),
-		slog.Int("accepted", len(in.Accept)))
-	app.wsHub.BroadcastToStudentsAndAdmins(in.StudentIDs, WSMessage("invalidate_enrollments"))
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // Removal is monotone: it can only shrink the violation set, so there
 // is nothing to accept and nothing to re-judge. The droppability bit
-// binds students, not administrators, so a forced placement comes out
+// binds students, not administrators, so a locked placement comes out
 // here like any other.
 func (app *Server) apiEnrollmentsRemove(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
 	ctx, cancel := writeCtx(r.Context())

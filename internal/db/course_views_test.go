@@ -43,9 +43,9 @@ func seedCourseViews(t *testing.T, pool *pgxpool.Pool) {
 			('FULL', 'X'), ('FULL', 'F');
 		INSERT INTO course_allowed_grades (course_id, grade_id) VALUES
 			('FULL', 'Y9'), ('FULL', 'Y10');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-			('s1', 'FULL', TRUE, TRUE),
-			('s2', 'FULL', FALSE, FALSE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'FULL', 'Own pick'),
+			('s2', 'FULL', 'Admin added')`)
 }
 
 func courseByID(t *testing.T, q *db.Queries, id string) db.VCourse {
@@ -104,7 +104,7 @@ func TestCourseViewEmptyAndPopulatedShapes(t *testing.T) {
 	// The populated cases.
 	full := courseByID(t, q, "FULL")
 	if full.CurrentStudents != 2 {
-		t.Fatalf("every enrollment counts, whatever its policy bits; got %d", full.CurrentStudents)
+		t.Fatalf("every enrollment counts, whatever its label; got %d", full.CurrentStudents)
 	}
 
 	if !slices.Equal(full.PeriodIds, []string{"TUE1", "MON1"}) {

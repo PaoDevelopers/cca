@@ -29,7 +29,7 @@ import {
 import { toast } from "@common/components/ui/toast"
 import { matchesFilter } from "@common/filter"
 import { isViolationError } from "@common/http"
-import type { Course, Enrollment } from "@common/types"
+import type { AdminEnrollment, Course } from "@common/types"
 import {
 	memo,
 	startTransition,
@@ -64,12 +64,12 @@ interface Props {
 
 // The sortable columns, each with the text it sorts by.
 const columns = {
-	student: (e: Enrollment): string => e.student_id,
-	name: (e: Enrollment): string => e.student_name,
-	grade: (e: Enrollment): string => e.grade_id,
-	course: (e: Enrollment): string => e.course_id,
-	title: (e: Enrollment): string => e.course_name,
-	policy: (e: Enrollment): string => policyLabel(e),
+	student: (e: AdminEnrollment): string => e.student_id,
+	name: (e: AdminEnrollment): string => e.student_name,
+	grade: (e: AdminEnrollment): string => e.grade_id,
+	course: (e: AdminEnrollment): string => e.course_id,
+	title: (e: AdminEnrollment): string => e.course_name,
+	policy: (e: AdminEnrollment): string => policyLabel(e),
 } as const
 type Column = keyof typeof columns
 
@@ -149,12 +149,12 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 	}
 
 	// Placement can break every negotiable rule, so it is confirmed
-	// rather than overridden. Removal cannot break anything, so it takes
-	// the plain path.
-	function runAccepting(
-		action: (accept: string[]) => Promise<void>,
+	// rather than overridden — and offers to raise capacity when full.
+	// Removal cannot break anything, so it takes the plain path.
+	function runPlacing(
+		action: (accept: string[], raiseCapacity: boolean) => Promise<void>,
 	): Promise<boolean> {
-		return data.runAccepting(action, "enrollments", "courses")
+		return data.runPlacing(action, "enrollments", "courses")
 	}
 
 	// A clean file goes straight in; one with conflicts is held open
@@ -206,6 +206,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 		drop: string[],
 		accept: string[],
 		later: string[],
+		raiseCapacity: string[],
 	): void {
 		setDraft(null)
 		let reopened = false
@@ -218,6 +219,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 					accept,
 					later,
 					open.source,
+					raiseCapacity,
 				)
 			} catch (err) {
 				reopened = true
@@ -296,7 +298,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 	// Removals are grouped by course: remove_enrollments takes one
 	// course and many students, which is also the order its locks are
 	// taken in.
-	function removeMany(targets: Enrollment[]): void {
+	function removeMany(targets: AdminEnrollment[]): void {
 		const byCourse = new Map<string, string[]>()
 		for (const target of targets) {
 			byCourse.set(target.course_id, [
@@ -352,7 +354,6 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 							},
 							policy: policyLabel(s),
 							droppable: s.student_droppable ? "yes" : "no",
-							budgeted: s.counts_toward_budget ? "yes" : "no",
 							clash: clashes.has(key(s)) ? "yes" : "no",
 						}),
 					)
@@ -375,7 +376,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 			checked ? [...current, k] : current.filter((s): boolean => s !== k),
 		)
 	}
-	const removeOne = (enrollment: Enrollment): void => {
+	const removeOne = (enrollment: AdminEnrollment): void => {
 		removeMany([enrollment])
 	}
 
@@ -549,7 +550,7 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 									"enrollments",
 								)}
 								busy={data.busy}
-								runAccepting={runAccepting}
+								runPlacing={runPlacing}
 							/>
 						</CardContent>
 					</Card>
@@ -574,9 +575,8 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 							course: "course ID (exact)",
 							title: "course title",
 							period: "meeting period ID (exact)",
-							policy: "Own pick, Invitation, Committed, or Placed",
+							policy: "Pre-coded, Own pick, or Admin added",
 							droppable: "may the student drop it (yes or no)",
-							budgeted: "does it charge their budget (yes or no)",
 							clash: "shares a period with another of the student’s (yes or no)",
 						}}
 						celFields={{
@@ -599,8 +599,8 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 								"at or over capacity (boolean); false when uncapped",
 							"course.current_students":
 								"enrolled count (number)",
+							policy: "Pre-coded, Own pick, or Admin added",
 							droppable: "may the student drop it (boolean)",
-							budgeted: "does it charge their budget (boolean)",
 							clash: "shares a period with another of the student’s (boolean)",
 						}}
 						celExample={
@@ -793,8 +793,8 @@ export function EnrollmentsPage({ filter, setFilter }: Props): ReactElement {
 							},
 						)
 					}}
-					upload={(drop, accept, later): void => {
-						commitDraft(draft, drop, accept, later)
+					upload={(drop, accept, later, raiseCapacity): void => {
+						commitDraft(draft, drop, accept, later, raiseCapacity)
 					}}
 					hold={(): void => {
 						holdDraft(draft)
@@ -819,7 +819,7 @@ function EnrollmentRowImpl({
 	ontoggle,
 	ondelete,
 }: {
-	enrollment: Enrollment
+	enrollment: AdminEnrollment
 	rowKey: string
 	selected: boolean
 	busy: boolean
@@ -827,7 +827,7 @@ function EnrollmentRowImpl({
 	clash: boolean
 	label: string
 	ontoggle: (k: string, checked: boolean) => void
-	ondelete: (enrollment: Enrollment) => void
+	ondelete: (enrollment: AdminEnrollment) => void
 }): ReactElement {
 	return (
 		<TableRow data-state={selected ? "selected" : undefined}>

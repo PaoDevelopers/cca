@@ -9,7 +9,7 @@ CREATE TABLE grades (
 
 	-- The enrollment window:
 	-- students in this grade may act
-	-- (add, drop, or swap enrollments, including declining invitations)
+	-- (add, drop, or swap enrollments)
 	-- if and only if opens_at <= now() < closes_at.
 	-- A NULL opens_at means the window is closed;
 	-- a NULL closes_at means it never closes once open.
@@ -29,8 +29,7 @@ CREATE TABLE grades (
 	closes_at TIMESTAMPTZ,
 	CHECK (opens_at IS NULL OR closes_at IS NULL OR closes_at > opens_at),
 
-	-- Caps the periods a student in this grade may occupy
-	-- with counts_toward_budget enrollments;
+	-- Caps the periods a student in this grade may occupy;
 	-- NULL means no cap.
 	-- The unit is periods, not courses:
 	-- a course meeting twice a week counts 2.

@@ -98,7 +98,6 @@ func TestAdminAPIRejectsUnauthenticatedWithJSON(t *testing.T) {
 		{http.MethodPost, "/admin/api/students/s1/session"},
 		{http.MethodGet, "/admin/api/enrollments"},
 		{http.MethodPost, "/admin/api/enrollments"},
-		{http.MethodPut, "/admin/api/enrollments/policy"},
 		{http.MethodDelete, "/admin/api/enrollments"},
 		{http.MethodGet, "/admin/api/grades"},
 		{http.MethodPost, "/admin/api/grades/order"},
@@ -379,14 +378,11 @@ func TestPlacementInputRequiresACourseAndStudents(t *testing.T) {
 func TestGroupEnrollmentRows(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"SWIM", "s1", "true", "true"},
-		{"SWIM", "s2", "true", "true"},
-		{"ART", "s3", "false", "false"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"SWIM", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", yes, db.EnrollmentPolicyPreCoded},
+		{"ART", "s3", yes, db.EnrollmentPolicyAdminadded},
 	})
-	if err != nil {
-		t.Fatalf("group: %v", err)
-	}
 
 	if len(groups) != 2 {
 		t.Fatalf("groups = %d, want 2", len(groups))
@@ -402,23 +398,20 @@ func TestGroupEnrollmentRows(t *testing.T) {
 		t.Errorf("student order not preserved: %v", groups[1].studentIDs)
 	}
 
-	if groups[0].droppable || groups[0].budgeted {
-		t.Errorf("policy bits not carried: %+v", groups[0])
+	if groups[0].policy != db.EnrollmentPolicyAdminadded {
+		t.Errorf("policy not carried: %+v", groups[0])
 	}
 }
 
 // A policy change mid-file starts a new group, or rows would silently
-// inherit the previous row's bits.
+// inherit the previous row's policy.
 func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"SWIM", "s1", "true", "true"},
-		{"SWIM", "s2", "false", "true"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"SWIM", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", yes, db.EnrollmentPolicyAdminadded},
 	})
-	if err != nil {
-		t.Fatalf("group: %v", err)
-	}
 
 	if len(groups) != 2 {
 		t.Fatalf("groups = %d, want 2", len(groups))
@@ -431,19 +424,16 @@ func TestGroupEnrollmentRowsSplitsOnPolicy(t *testing.T) {
 func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"CH", "s1", "true", "false"},
-		{"BB", "s1", "true", "false"},
-		{"CH", "s2", "true", "false"},
-		{"CH", "s1", "false", "true"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"CH", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"BB", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", yes, db.EnrollmentPolicyPreCoded},
+		{"CH", "s1", yes, db.EnrollmentPolicyAdminadded},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	want := []placement{
-		{courseID: "BB", studentIDs: []string{"s1"}, droppable: true, budgeted: false},
-		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: true, budgeted: false},
+		{courseID: "BB", studentIDs: []string{"s1"}, droppable: yes, policy: db.EnrollmentPolicyPreCoded},
+		{courseID: "CH", studentIDs: []string{"s1", "s2"}, droppable: yes, policy: db.EnrollmentPolicyPreCoded},
 	}
 	if !reflect.DeepEqual(groups, want) {
 		t.Errorf("groups = %+v, want %+v", groups, want)
@@ -455,14 +445,11 @@ func TestGroupEnrollmentRowsGathersACourseAndSkipsRepeats(t *testing.T) {
 func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 	t.Parallel()
 
-	groups, err := groupEnrollmentRows([][]string{
-		{"CH", "s1", "true", "false"},
-		{"CH", "s2", "false", "false"},
-		{"CH", "s3", "true", "false"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"CH", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"CH", "s2", yes, db.EnrollmentPolicyAdminadded},
+		{"CH", "s3", yes, db.EnrollmentPolicyPreCoded},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	var order []string
 	for _, group := range groups {
@@ -474,20 +461,17 @@ func TestGroupEnrollmentRowsKeepsACoursesRowsInFileOrder(t *testing.T) {
 	}
 }
 
-func TestGroupEnrollmentRowsNamesTheBadRow(t *testing.T) {
+// So does a locked row: its neighbours stay droppable.
+func TestGroupEnrollmentRowsSplitsOnLock(t *testing.T) {
 	t.Parallel()
 
-	_, err := groupEnrollmentRows([][]string{
-		{"SWIM", "s1", "true", "true"},
-		{"SWIM", "s2", "maybe", "true"},
+	groups := groupEnrollmentRows([]enrollmentRow{
+		{"SWIM", "s1", yes, db.EnrollmentPolicyPreCoded},
+		{"SWIM", "s2", no, db.EnrollmentPolicyPreCoded},
 	})
-	if err == nil {
-		t.Fatal("a non-boolean policy cell was accepted")
-	}
 
-	// Row 3: the header is row 1 and the good data row is row 2.
-	if !strings.Contains(err.Error(), "row 3") {
-		t.Errorf("error does not name the spreadsheet row: %v", err)
+	if len(groups) != 2 || groups[0].droppable != yes || groups[1].droppable != no {
+		t.Errorf("groups = %+v, want s1 droppable and s2 locked", groups)
 	}
 }
 

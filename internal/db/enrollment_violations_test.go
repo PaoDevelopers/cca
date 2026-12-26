@@ -43,11 +43,10 @@ func violationCodes(t *testing.T, q *db.Queries, rule string,
 	return codes
 }
 
-func violations(student, course string, charging bool, disregard ...string) db.EnrollmentViolationsParams {
+func violations(student, course string, disregard ...string) db.EnrollmentViolationsParams {
 	return db.EnrollmentViolationsParams{
 		PStudentID:          student,
 		PCourseID:           course,
-		PCountsTowardBudget: charging,
 		PDisregardCourseIds: disregard,
 	}
 }
@@ -57,8 +56,8 @@ func violations(student, course string, charging bool, disregard ...string) db.E
 // ARTMON: ART, MON1 (clashes with TWICE), roomy, unrestricted.
 // TINY: capacity 1, unrestricted, WED1.
 // GIRLS: allows F only; Y9GRADE: allows Y9 only; both WED1, roomy.
-// s1 (F, Y9, cap 4) takes TWICE charging 2;
-// s2 (M, Y9) takes the only TINY seat, not charging;
+// s1 (F, Y9, cap 4) takes TWICE, charging 2;
+// s2 (M, Y9) takes the only TINY seat, charging 1;
 // s3 (M, Y10, no cap) takes nothing.
 func seedViolations(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -86,9 +85,9 @@ func seedViolations(t *testing.T, pool *pgxpool.Pool) {
 			('GIRLS', 'WED1'), ('Y9GRADE', 'WED1');
 		INSERT INTO course_allowed_legal_sexes (course_id, legal_sex) VALUES ('GIRLS', 'F');
 		INSERT INTO course_allowed_grades (course_id, grade_id) VALUES ('Y9GRADE', 'Y9');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget) VALUES
-			('s1', 'TWICE', TRUE, TRUE),
-			('s2', 'TINY', TRUE, FALSE)`)
+		INSERT INTO enrollments (student_id, course_id, policy) VALUES
+			('s1', 'TWICE', 'Own pick'),
+			('s2', 'TINY', 'Pre-coded')`)
 }
 
 func TestFitRules(t *testing.T) {
@@ -97,39 +96,39 @@ func TestFitRules(t *testing.T) {
 	seedViolations(t, pool)
 
 	// A clean placement violates nothing.
-	if c := violationCodes(t, q, "", violations("s2", "ARTMON", true)); len(c) != 0 {
+	if c := violationCodes(t, q, "", violations("s2", "ARTMON")); len(c) != 0 {
 		t.Fatalf("clean placement produced %v", c)
 	}
 
 	// legal_sex: boundary on both sides, only with a non-empty list.
 	// (s2 also clashes in WED1 via TINY; asserts filter per rule.)
-	if c := violationCodes(t, q, "legal_sex", violations("s2", "GIRLS", false)); !slices.Equal(c, []string{"legal_sex:s2:GIRLS"}) {
+	if c := violationCodes(t, q, "legal_sex", violations("s2", "GIRLS")); !slices.Equal(c, []string{"legal_sex:s2:GIRLS"}) {
 		t.Fatalf("M against F-only: %v", c)
 	}
 
-	if c := violationCodes(t, q, "", violations("s1", "GIRLS", false)); len(c) != 0 {
+	if c := violationCodes(t, q, "", violations("s1", "GIRLS")); len(c) != 0 {
 		t.Fatalf("F against F-only must pass: %v", c)
 	}
 
 	// grade: likewise.
-	if c := violationCodes(t, q, "", violations("s3", "Y9GRADE", false)); !slices.Equal(c, []string{"grade:s3:Y9GRADE"}) {
+	if c := violationCodes(t, q, "", violations("s3", "Y9GRADE")); !slices.Equal(c, []string{"grade:s3:Y9GRADE"}) {
 		t.Fatalf("Y10 against Y9-only: %v", c)
 	}
 
-	if c := violationCodes(t, q, "grade", violations("s2", "Y9GRADE", false)); len(c) != 0 {
+	if c := violationCodes(t, q, "grade", violations("s2", "Y9GRADE")); len(c) != 0 {
 		t.Fatalf("Y9 against Y9-only must pass: %v", c)
 	}
 
 	// capacity: full is a violation, the last seat is not
 	// (s1 took the roomy TWICE, TINY's one seat is s2's).
-	if c := violationCodes(t, q, "", violations("s1", "TINY", false)); !slices.Equal(c, []string{"capacity:s1:TINY"}) {
+	if c := violationCodes(t, q, "", violations("s1", "TINY")); !slices.Equal(c, []string{"capacity:s1:TINY"}) {
 		t.Fatalf("full course: %v", c)
 	}
 
 	// clash: one row per clashing (course, period),
 	// self-identifying code plus structured subjects.
 	rows, err := q.EnrollmentViolations(context.Background(),
-		violations("s1", "ARTMON", false))
+		violations("s1", "ARTMON"))
 	if err != nil {
 		t.Fatalf("EnrollmentViolations: %v", err)
 	}
@@ -141,7 +140,7 @@ func TestFitRules(t *testing.T) {
 	}
 
 	// disregard: a swap dropping TWICE frees MON1.
-	if c := violationCodes(t, q, "", violations("s1", "ARTMON", false, "TWICE")); len(c) != 0 {
+	if c := violationCodes(t, q, "", violations("s1", "ARTMON", "TWICE")); len(c) != 0 {
 		t.Fatalf("disregarding the dropped course must clear its clash: %v", c)
 	}
 }
@@ -160,41 +159,35 @@ func TestBudgetRule(t *testing.T) {
 			('TWICE2', 'WED1'), ('TWICE2', 'TUE1')`)
 
 	// 2 used + 2 new = 4 of 4: exactly at the cap passes.
-	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2", true)); len(c) != 0 {
+	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2")); len(c) != 0 {
 		t.Fatalf("reaching the cap exactly must pass: %v", c)
 	}
 
-	// One more charged period pushes over.
-	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'ARTMON', TRUE, TRUE)`)
+	// One more period (even Pre-coded or Admin added) pushes over.
+	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s1', 'ARTMON', 'Pre-coded')`)
 
-	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2", true)); !slices.Equal(c, []string{"budget:s1"}) {
+	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2")); !slices.Equal(c, []string{"budget:s1"}) {
 		t.Fatalf("exceeding the cap: %v", c)
 	}
 
-	// The same placement not charging is budget-exempt.
-	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2", false)); len(c) != 0 {
-		t.Fatalf("non-charging placement must never violate budget: %v", c)
-	}
+	// Pre-coded and Admin added enrollments count toward usage too:
+	// s2 already holds TINY (1 period) + TWICE (2 periods) = 3; adding TWICE2 (2) = 5 > 4.
+	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s2', 'TWICE', 'Admin added')`)
 
-	// Non-charging enrollments never count as used:
-	// pile s2 with 3 non-charging periods (TINY + TWICE),
-	// so miscounting them (3 + 2 > 4) would cross the cap.
-	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s2', 'TWICE', TRUE, FALSE)`)
-
-	if c := violationCodes(t, q, "budget", violations("s2", "TWICE2", true)); len(c) != 0 {
-		t.Fatalf("non-charging enrollments must not count toward usage: %v", c)
+	if c := violationCodes(t, q, "budget", violations("s2", "TWICE2")); !slices.Equal(c, []string{"budget:s2"}) {
+		t.Fatalf("admin-added enrollments must count toward budget: %v", c)
 	}
 
 	// A NULL cap is no cap.
-	if c := violationCodes(t, q, "budget", violations("s3", "TWICE2", true)); len(c) != 0 {
+	if c := violationCodes(t, q, "budget", violations("s3", "TWICE2")); len(c) != 0 {
 		t.Fatalf("a NULL cap must never violate: %v", c)
 	}
 
-	// Disregard also frees budget: dropping TWICE (2 charged
-	// periods) in the same motion brings s1 back under the cap.
-	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2", true, "TWICE")); len(c) != 0 {
+	// Disregard also frees budget: dropping TWICE (2 periods)
+	// in the same motion brings s1 back under the cap.
+	if c := violationCodes(t, q, "budget", violations("s1", "TWICE2", "TWICE")); len(c) != 0 {
 		t.Fatalf("disregarded courses must not charge the budget: %v", c)
 	}
 }
@@ -206,12 +199,12 @@ func TestAllViolationsReportTogether(t *testing.T) {
 
 	// s2 (M, in a WED1 course) against a full, F-only,
 	// WED1-clashing GIRLS: every violated rule reports at once.
-	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'GIRLS', TRUE, FALSE);
+	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s1', 'GIRLS', 'Admin added');
 		UPDATE courses SET max_students = 1 WHERE id = 'GIRLS'`)
 
 	want := []string{"capacity:s2:GIRLS", "clash:s2:GIRLS:TINY:WED1", "legal_sex:s2:GIRLS"}
-	if c := violationCodes(t, q, "", violations("s2", "GIRLS", false)); !slices.Equal(c, want) {
+	if c := violationCodes(t, q, "", violations("s2", "GIRLS")); !slices.Equal(c, want) {
 		t.Fatalf("got %v, want %v", c, want)
 	}
 }

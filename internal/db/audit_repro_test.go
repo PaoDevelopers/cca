@@ -146,18 +146,18 @@ func TestClashCodesAreTheSameFromEitherSide(t *testing.T) {
 			teacher, teacher_email, location, term, cost, category_id)
 		VALUES ('OTHER', 'Other', '', 100, FALSE, '', '', '', 'Season', '', 'SPORT');
 		INSERT INTO course_periods (course_id, period_id) VALUES ('OTHER', 'MON1');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'RACE', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s1', 'RACE', 'Own pick')`)
 
 	// Judged from OTHER, with RACE as the incumbent.
-	fromOther := violationCodes(t, q, "clash", violations("s1", "OTHER", true))
+	fromOther := violationCodes(t, q, "clash", violations("s1", "OTHER"))
 
 	// Now the other way round: s1 holds OTHER, and RACE is judged.
 	exec(t, pool, `DELETE FROM enrollments WHERE student_id = 's1';
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'OTHER', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s1', 'OTHER', 'Own pick')`)
 
-	fromRace := violationCodes(t, q, "clash", violations("s1", "RACE", true))
+	fromRace := violationCodes(t, q, "clash", violations("s1", "RACE"))
 
 	if !slices.Equal(fromOther, fromRace) {
 		t.Fatalf("one clash has two codes:\n  judged from OTHER: %v\n  judged from RACE:  %v",
@@ -179,13 +179,14 @@ func TestAnAcceptedClashStaysAcceptedFromTheOtherSide(t *testing.T) {
 			teacher, teacher_email, location, term, cost, category_id)
 		VALUES ('OTHER', 'Other', '', 100, FALSE, '', '', '', 'Season', '', 'SPORT');
 		INSERT INTO course_periods (course_id, period_id) VALUES ('OTHER', 'MON1');
-		INSERT INTO enrollments (student_id, course_id, student_droppable, counts_toward_budget)
-		VALUES ('s1', 'RACE', TRUE, TRUE)`)
+		INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s1', 'RACE', 'Own pick')`)
 
 	// Place into the clashing course, accepting whatever it reports.
 	err := q.PlaceEnrollments(context.Background(), db.PlaceEnrollmentsParams{
 		PCourseID: "OTHER", PStudentIds: []string{"s1"},
-		PStudentDroppable: true, PCountsTowardBudget: true, PAccept: []string{},
+		PPolicy: db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyAdminadded, Valid: true},
+		PAccept: []string{},
 	})
 
 	accepted := make([]string, 0, 2)
@@ -195,7 +196,8 @@ func TestAnAcceptedClashStaysAcceptedFromTheOtherSide(t *testing.T) {
 
 	if err := q.PlaceEnrollments(context.Background(), db.PlaceEnrollmentsParams{
 		PCourseID: "OTHER", PStudentIds: []string{"s1"},
-		PStudentDroppable: true, PCountsTowardBudget: true, PAccept: accepted,
+		PPolicy: db.NullEnrollmentPolicy{EnrollmentPolicy: db.EnrollmentPolicyAdminadded, Valid: true},
+		PAccept: accepted,
 	}); err != nil {
 		t.Fatalf("the placement was refused even with its own codes accepted: %v", err)
 	}

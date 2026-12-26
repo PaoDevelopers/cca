@@ -80,13 +80,15 @@ export interface Course {
 	allowed_grade_ids: EntityID[]
 }
 
-// An enrollment's two policy bits are independent, and all four
-// combinations mean something:
-//
-//	droppable + budgeted      the student's own pick
-//	droppable + unbudgeted    an invitation they may decline
-//	fixed     + unbudgeted    a placement they may not leave
-//	fixed     + budgeted      a committed pick, charged and locked in
+export const enrollmentPolicies = [
+	"Pre-coded",
+	"Own pick",
+	"Admin added",
+] as const
+export type EnrollmentPolicy = (typeof enrollmentPolicies)[number]
+
+// An enrollment as students see it: whether they may drop it, but not
+// the policy label, which is administrator-only.
 export interface Enrollment {
 	student_id: StudentID
 	student_name: string
@@ -94,7 +96,10 @@ export interface Enrollment {
 	course_id: EntityID
 	course_name: string
 	student_droppable: boolean
-	counts_toward_budget: boolean
+}
+
+export interface AdminEnrollment extends Enrollment {
+	policy: EnrollmentPolicy
 }
 
 // One negotiable rule broken by a prospective enrollment. `code` names

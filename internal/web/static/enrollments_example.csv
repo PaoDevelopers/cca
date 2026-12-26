@@ -1,4 +1,4 @@
-course_id,student_id,student_droppable,counts_toward_budget
-ROBOTICS,s22501,true,true
-FLOORBALL,s22502,false,true
-CHOIR,s22503,true,false
+course_id,student_id,student_droppable,policy
+ROBOTICS,s22501,true,Pre-coded
+FLOORBALL,s22502,false,Admin added
+CHOIR,s22503,true,Own pick

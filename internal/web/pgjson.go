@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/PaoDevelopers/cca/internal/db"
 )
 
 // Conversions between pgx's nullable scalars and the pointers the JSON
@@ -64,4 +66,20 @@ func pgInt64(v *int64) pgtype.Int8 {
 
 	//exhaustruct:ignore
 	return pgtype.Int8{Int64: *v, Valid: true}
+}
+
+func pgBool(v *bool) pgtype.Bool {
+	if v == nil {
+		return pgtype.Bool{Bool: false, Valid: false}
+	}
+
+	return pgtype.Bool{Bool: *v, Valid: true}
+}
+
+func pgEnrollmentPolicy(v *db.EnrollmentPolicy) db.NullEnrollmentPolicy {
+	if v == nil {
+		return db.NullEnrollmentPolicy{EnrollmentPolicy: "", Valid: false}
+	}
+
+	return db.NullEnrollmentPolicy{EnrollmentPolicy: *v, Valid: true}
 }

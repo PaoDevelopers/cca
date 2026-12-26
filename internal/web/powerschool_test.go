@@ -96,9 +96,9 @@ func TestThePowerSchoolWorkbookRoundTrips(t *testing.T) {
 	}
 
 	wantImported := [][]string{
-		{"210DAYTTA", "s2001", "true", "false"},
-		{"CH", "s2001", "true", "false"},
-		{"2VSWIMMING", "s14003", "true", "false"},
+		{"210DAYTTA", "s2001", "", ""},
+		{"CH", "s2001", "", ""},
+		{"2VSWIMMING", "s14003", "", ""},
 	}
 	if !slices.EqualFunc(imported, wantImported, slices.Equal) {
 		t.Errorf("imported = %v, want %v", imported, wantImported)

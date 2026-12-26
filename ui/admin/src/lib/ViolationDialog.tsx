@@ -18,12 +18,19 @@ import {
 import type { Violation } from "@common/types"
 import type { ReactElement } from "react"
 
+import type { ViolationAnswer } from "./data"
+
 interface Props {
 	violations: Violation[]
-	answer: (accepted: boolean) => void
+	canRaiseCapacity: boolean
+	answer: (choice: ViolationAnswer) => void
 }
 
-export function ViolationDialog({ violations, answer }: Props): ReactElement {
+export function ViolationDialog({
+	violations,
+	canRaiseCapacity,
+	answer,
+}: Props): ReactElement {
 	// Grouped by student where there is one, so a batch reads as "what
 	// is wrong with each person" rather than a flat list of codes.
 	const byWho = new Map<string, string[]>()
@@ -36,13 +43,17 @@ export function ViolationDialog({ violations, answer }: Props): ReactElement {
 		<Dialog
 			aria-labelledby="violation-title"
 			// The single exit for every path. Escape and the backdrop
-			// close it without a returnValue, and no answer is no.
+			// close it without a returnValue, and no answer is cancel.
 			//
 			// Where the focus lands afterwards is the data layer's: it
 			// recorded the button that started the write and puts the
 			// focus back when the write finishes.
 			onClose={(value): void => {
-				answer(value === "accept")
+				if (value === "accept" || value === "raise_capacity") {
+					answer(value)
+				} else {
+					answer("cancel")
+				}
 			}}
 		>
 			<DialogHeader>
@@ -80,6 +91,18 @@ export function ViolationDialog({ violations, answer }: Props): ReactElement {
 				>
 					Cancel
 				</Button>
+				{canRaiseCapacity && (
+					<Button
+						type="button"
+						variant="default"
+						size="default"
+						onClick={(event): void => {
+							closeDialog(event.currentTarget, "raise_capacity")
+						}}
+					>
+						Continue &amp; raise capacity
+					</Button>
+				)}
 				<Button
 					type="button"
 					variant="destructive"

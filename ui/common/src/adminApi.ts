@@ -1,9 +1,10 @@
 import { asArray, getJSON, sendForm, sendJSON } from "./http"
 import type {
+	AdminEnrollment,
 	Category,
 	Course,
 	EntityID,
-	Enrollment,
+	EnrollmentPolicy,
 	Grade,
 	LegalSex,
 	Period,
@@ -309,8 +310,10 @@ export function startStudentSession(id: StudentID): Promise<void> {
 
 // Enrollments.
 
-export async function fetchEnrollments(): Promise<Enrollment[]> {
-	return asArray(await getJSON<Enrollment[] | null>("/admin/api/enrollments"))
+export async function fetchEnrollments(): Promise<AdminEnrollment[]> {
+	return asArray(
+		await getJSON<AdminEnrollment[] | null>("/admin/api/enrollments"),
+	)
 }
 
 // An import row set aside to decide later. Not an enrollment: the
@@ -319,7 +322,7 @@ export interface PendingEnrollment {
 	student_id: StudentID
 	course_id: EntityID
 	student_droppable: boolean
-	counts_toward_budget: boolean
+	policy: EnrollmentPolicy
 	// The uploaded file it came from; each file is its own draft.
 	source: string
 }
@@ -339,34 +342,18 @@ export async function fetchPendingEnrollments(): Promise<PendingEnrollment[]> {
 export function placeEnrollments(
 	courseID: EntityID,
 	studentIDs: StudentID[],
+	policy: EnrollmentPolicy,
 	studentDroppable: boolean,
-	countsTowardBudget: boolean,
 	accept: string[] = [],
+	raiseCapacity = false,
 ): Promise<void> {
 	return sendJSON("/admin/api/enrollments", "POST", {
 		course_id: courseID,
 		student_ids: studentIDs,
+		policy,
 		student_droppable: studentDroppable,
-		counts_toward_budget: countsTowardBudget,
 		accept,
-	})
-}
-
-// Change the policy of enrollments that already exist without giving
-// up the seats. Remove-and-replace would do neither atomically.
-export function setEnrollmentPolicy(
-	courseID: EntityID,
-	studentIDs: StudentID[],
-	studentDroppable: boolean,
-	countsTowardBudget: boolean,
-	accept: string[] = [],
-): Promise<void> {
-	return sendJSON("/admin/api/enrollments/policy", "PUT", {
-		course_id: courseID,
-		student_ids: studentIDs,
-		student_droppable: studentDroppable,
-		counts_toward_budget: countsTowardBudget,
-		accept,
+		raise_capacity: raiseCapacity,
 	})
 }
 
@@ -434,17 +421,17 @@ export async function checkEnrollmentImport(
 	}
 }
 
-// drop and later name rows as "course_id:student_id": left out, or left
-// out and kept on the server to decide later, in the draft named
-// source. accept names the violations the administrator chose to keep.
-// Resolves to how many rows were kept as a draft, which can be fewer
-// than later names.
+// drop, later and raiseCapacity name rows as "course_id:student_id":
+// left out, left out and kept on the server to decide later, or kept
+// with the course's capacity raised to fit them. accept names the
+// violations the administrator chose to keep.
 export async function commitEnrollmentImport(
 	file: File,
 	drop: string[],
 	accept: string[],
 	later: string[] = [],
 	source: string = file.name,
+	raiseCapacity: string[] = [],
 ): Promise<number> {
 	const form = new FormData()
 	form.set("spreadsheet", file)
@@ -452,6 +439,7 @@ export async function commitEnrollmentImport(
 	setList(form, "drop", drop)
 	setList(form, "accept", accept)
 	setList(form, "later", later)
+	setList(form, "raise_capacity", raiseCapacity)
 	if (later.length === 0) {
 		await sendForm(enrollmentImportURL, form)
 		return 0
@@ -492,10 +480,10 @@ export function discardPendingEnrollments(source: string): Promise<void> {
 // own name: the server reads the format from the file name.
 export function pendingAsFile(pending: PendingEnrollment[]): File {
 	const lines = [
-		"course_id,student_id,student_droppable,counts_toward_budget\n",
+		"course_id,student_id,student_droppable,policy\n",
 		...pending.map(
 			(p): string =>
-				`${p.course_id},${p.student_id},${String(p.student_droppable)},${String(p.counts_toward_budget)}\n`,
+				`${p.course_id},${p.student_id},${String(p.student_droppable)},${p.policy}\n`,
 		),
 	]
 	return new File([lines.join("")], "draft.csv", {

@@ -1,7 +1,7 @@
 // Per-enrollment derivations for the enrollments table.
 
 import { capacityLabel, isFull } from "@common/capacity"
-import type { Course, Enrollment } from "@common/types"
+import type { AdminEnrollment, Course, Enrollment } from "@common/types"
 
 // The pair is the table's primary key; used for selection and keyed
 // iteration.
@@ -23,14 +23,9 @@ export function courseLabel(
 			)})`
 }
 
-// The two policy bits, as one short label. They are independent and
-// all four combinations are legal, so this names each combination
-// rather than pretending there are three kinds of enrollment.
-export function policyLabel(e: Enrollment): string {
-	if (e.student_droppable) {
-		return e.counts_toward_budget ? "Own pick" : "Invitation"
-	}
-	return e.counts_toward_budget ? "Committed" : "Placed"
+// The policy label, marked where the student may not drop it.
+export function policyLabel(e: AdminEnrollment): string {
+	return e.student_droppable ? e.policy : `${e.policy}, locked`
 }
 
 // The keys of every enrollment that shares a period with another of
@@ -68,7 +63,7 @@ export function clashingKeys(
 // attributes the simple syntax cannot. A course that is no longer
 // listed yields empty values rather than breaking the expression.
 export function enrollmentCelContext(
-	e: Enrollment,
+	e: AdminEnrollment,
 	course: Course | undefined,
 	clash: boolean,
 ): Record<string, unknown> {
@@ -94,8 +89,8 @@ export function enrollmentCelContext(
 			full: course !== undefined && isFull(course),
 			current_students: course?.current_students ?? 0,
 		},
+		policy: e.policy,
 		droppable: e.student_droppable,
-		budgeted: e.counts_toward_budget,
 		clash,
 	}
 }

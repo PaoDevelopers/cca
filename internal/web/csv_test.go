@@ -12,7 +12,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/xuri/excelize/v2"
+
+	"github.com/PaoDevelopers/cca/internal/db"
+)
+
+// The two answers a student_droppable cell can state.
+//
+//nolint:gochecknoglobals
+var (
+	yes = pgtype.Bool{Bool: true, Valid: true}
+	no  = pgtype.Bool{Bool: false, Valid: true}
 )
 
 // upload builds the multipart request an administrator's browser
@@ -118,9 +129,9 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 	// course has none, so its period cell is empty.
 	exported := strings.Join([]string{
 		strings.Join(enrollmentExportColumns, ","),
-		"s1001,Alice,Y9,F,CH,Chess,Year,MON1,true,true",
-		"s1001,Alice,Y9,F,CH,Chess,Year,TUE2,true,true",
-		"s1002,Bob,Y9,M,BK,Baking,Season,,false,true",
+		"s1001,Alice,Y9,F,CH,Chess,Year,MON1,true,Own pick",
+		"s1001,Alice,Y9,F,CH,Chess,Year,TUE2,true,Own pick",
+		"s1002,Bob,Y9,M,BK,Baking,Season,,false,Pre-coded",
 	}, "\n") + "\n"
 
 	rows, shape, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
@@ -136,8 +147,8 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 	reduced := reduceExportRows(rows)
 
 	want := [][]string{
-		{"CH", "s1001", "true", "true"},
-		{"BK", "s1002", "false", "true"},
+		{"CH", "s1001", "true", "Own pick"},
+		{"BK", "s1002", "false", "Pre-coded"},
 	}
 	if !slices.EqualFunc(reduced, want, slices.Equal) {
 		t.Errorf("reduced to %v, want %v", reduced, want)
@@ -145,10 +156,11 @@ func TestTheEnrollmentExportCanBeImportedBack(t *testing.T) {
 
 	// Placing an enrollment twice is a duplicate key, so the collapse
 	// is the whole of whether the round trip works.
-	groups, err := groupEnrollmentRows(reduced)
-	if err != nil {
-		t.Fatalf("group: %v", err)
+	parsed := []enrollmentRow{
+		{reduced[0][0], reduced[0][1], yes, "Own pick"},
+		{reduced[1][0], reduced[1][1], no, "Pre-coded"},
 	}
+	groups := groupEnrollmentRows(parsed)
 
 	for _, group := range groups {
 		if len(group.studentIDs) != len(slices.Compact(slices.Clone(group.studentIDs))) {
@@ -163,7 +175,7 @@ func TestTheEnrollmentImportShapeStillReads(t *testing.T) {
 
 	body := strings.Join([]string{
 		strings.Join(enrollmentImportColumns, ","),
-		"CH,s1001,true,true",
+		"CH,s1001,true,Pre-coded",
 	}, "\n") + "\n"
 
 	rows, shape, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
@@ -248,7 +260,7 @@ func TestAFileInTheWrongEncodingSaysSo(t *testing.T) {
 
 	// "李娜" as GB18030: c0 ee c4 c8, which is not valid UTF-8.
 	body := strings.Join(enrollmentImportColumns, ",") +
-		"\nCH,\xc0\xee\xc4\xc8,true,true\n"
+		"\nCH,\xc0\xee\xc4\xc8,true,Pre-coded\n"
 
 	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(), upload(t, body),
 		enrollmentImportColumns)
@@ -276,7 +288,7 @@ func TestANulByteIsRefusedWhereItCanStillBeExplained(t *testing.T) {
 
 	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
 		upload(t, strings.Join(enrollmentImportColumns, ",")+
-			"\nCH,s10\x0001,true,true\n"),
+			"\nCH,s10\x0001,true,Pre-coded\n"),
 		enrollmentImportColumns)
 	if err == nil {
 		t.Fatal("a cell holding NUL was accepted")
@@ -297,8 +309,7 @@ func TestABadEncodingInTheHeaderIsReportedAsAnEncoding(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
-		upload(t, "course_id,\xc0\xee,student_droppable,"+
-			"counts_toward_budget\nCH,s1001,true,true\n"),
+		upload(t, "course_id,\xc0\xee,student_droppable,policy\nCH,s1001,true,Pre-coded\n"),
 		enrollmentImportColumns)
 	if err == nil {
 		t.Fatal("a header in the wrong encoding was accepted")
@@ -510,19 +521,17 @@ func TestXLSXArchiveExpansionIsBounded(t *testing.T) {
 func TestSetAsideKeepsARepeatedPairOnce(t *testing.T) {
 	t.Parallel()
 
-	got, err := setAside([][]string{
-		{"BB", "s2", "true", "false"},
-		{"BB", "s1", "true", "true"},
-		{"BB", "s2", "false", "true"},
-		{"CH", "s1", "true", "true"},
+	got := setAside([]enrollmentRow{
+		{"BB", "s2", no, "Pre-coded"},
+		{"BB", "s1", yes, "Own pick"},
+		{"BB", "s2", yes, "Admin added"},
+		{"CH", "s1", yes, "Pre-coded"},
 	}, []string{"BB:s2", "BB:s1"})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	if !slices.Equal(got.StudentIds, []string{"s2", "s1"}) ||
-		!slices.Equal(got.Droppable, []bool{true, true}) {
-		t.Errorf("set aside %v %v, want s2 then s1, each as first stated", got.StudentIds, got.Droppable)
+		!slices.Equal(got.Droppable, []bool{false, true}) ||
+		!slices.Equal(got.Policies, []string{"Pre-coded", "Own pick"}) {
+		t.Errorf("set aside %v %v, want s2 then s1, each as first stated", got.StudentIds, got.Policies)
 	}
 }
 
@@ -534,5 +543,36 @@ func TestFormListReadsLinesAndRepeatedFields(t *testing.T) {
 	got := formList([]string{"BB:s1\nBB:s2\r\n\n", "CH:s3"})
 	if want := []string{"BB:s1", "BB:s2", "CH:s3"}; !slices.Equal(got, want) {
 		t.Errorf("formList = %q, want %q", got, want)
+	}
+}
+
+func TestParseEnrollmentRows(t *testing.T) {
+	t.Parallel()
+
+	for cell, want := range map[string]db.EnrollmentPolicy{
+		"": "", "   ": "", "pre-coded": "Pre-coded",
+		"Own pick": "Own pick", "OWN PICK": "Own pick",
+		"Admin added": "Admin added", "Admin Added": "Admin added",
+	} {
+		rows, err := parseEnrollmentRows([][]string{{"CH", "s1", "false", cell}})
+		if err != nil || rows[0] != (enrollmentRow{"CH", "s1", no, want}) {
+			t.Errorf("policy %q read as %+v (%v), want %q", cell, rows, err, want)
+		}
+	}
+
+	for cell, want := range map[string]pgtype.Bool{"": {}, "true": yes, "false": no, "no": no} {
+		rows, err := parseEnrollmentRows([][]string{{"CH", "s1", cell, ""}})
+		if err != nil || rows[0].droppable != want {
+			t.Errorf("student_droppable %q read as %+v (%v), want %+v", cell, rows, err, want)
+		}
+	}
+
+	good := []string{"CH", "s1", "true", ""}
+	for _, bad := range [][]string{{"CH", "s2", "true", "Force"}, {"CH", "s2", "maybe", ""}} {
+		// Row 3: the header is row 1 and the good row is row 2.
+		_, err := parseEnrollmentRows([][]string{good, bad})
+		if !errors.Is(err, errBadCell) || !strings.Contains(err.Error(), "row 3") {
+			t.Errorf("%v gave %v, want a bad cell on row 3", bad, err)
+		}
 	}
 }
