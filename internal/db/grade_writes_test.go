@@ -87,3 +87,31 @@ func TestSetMaxBudgetedPeriods(t *testing.T) {
 
 	expectState(t, set("NOPE", capOf(1)), "P0002")
 }
+
+// Re-saving the cap a grade already has asks nothing: whoever is over it
+// was accepted when it was set. Moving it still judges.
+func TestResavingTheSameBudgetCapIsANoOp(t *testing.T) {
+	t.Parallel()
+	pool, q := fresh(t)
+	seedWrites(t, pool)
+
+	exec(t, pool, `INSERT INTO enrollments (student_id, course_id, policy)
+		VALUES ('s1', 'SWIM', 'Own pick'), ('s1', 'ARTTUE', 'Own pick')`)
+
+	set := func(grade string, limit int64, accept ...string) error {
+		return q.SetMaxBudgetedPeriods(context.Background(), db.SetMaxBudgetedPeriodsParams{
+			GradeID: grade, MaxBudgetedPeriods: pgInt8(limit), Accept: accept,
+		})
+	}
+
+	if err := set("OPEN", 1, "budget:s1"); err != nil {
+		t.Fatalf("accepted cap refused: %v", err)
+	}
+
+	if err := set("OPEN", 1); err != nil {
+		t.Fatalf("re-saving an unchanged cap was refused: %v", err)
+	}
+
+	expectCodes(t, set("OPEN", 0), "budget:s1")
+	expectState(t, set("NOSUCH", 1), "P0002")
+}

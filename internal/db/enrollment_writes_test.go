@@ -332,6 +332,43 @@ func TestPlaceEnrollmentsRaiseCapacity(t *testing.T) {
 	}
 }
 
+// Accepting is per violation, not "override everything": a partial
+// confirmation refuses exactly the remainder, so a violation that
+// appeared after the dialog was shown still stops the write.
+func TestAcceptingSomeViolationsRefusesTheRest(t *testing.T) {
+	t.Parallel()
+	pool, q := fresh(t)
+	seedWrites(t, pool)
+
+	// Taking SWIM breaks two rules at once: it clashes with ARTMON and
+	// goes over the cap.
+	exec(t, pool, `UPDATE grades SET max_budgeted_periods = 1 WHERE id = 'OPEN'`)
+
+	place := func(course string, accept ...string) error {
+		return q.PlaceEnrollments(context.Background(), db.PlaceEnrollmentsParams{
+			PCourseID: course, PStudentIds: []string{"s1"}, PAccept: accept,
+		})
+	}
+
+	const clash, budget = "clash:s1:ARTMON:SWIM:MON1", "budget:s1"
+
+	if err := place("ARTMON"); err != nil {
+		t.Fatalf("place ARTMON: %v", err)
+	}
+
+	expectCodes(t, place("SWIM"), clash, budget)
+	expectCodes(t, place("SWIM", clash), budget)
+	expectCodes(t, place("SWIM", budget), clash)
+
+	if got := enrolledCourses(t, q, "s1"); !slices.Equal(got, []string{"ARTMON"}) {
+		t.Fatalf("a partly-accepted write must place nothing: %v", got)
+	}
+
+	if err := place("SWIM", clash, budget); err != nil {
+		t.Fatalf("accepting every code was still refused: %v", err)
+	}
+}
+
 func TestParseEnrollmentPolicies(t *testing.T) {
 	t.Parallel()
 	_, q := fresh(t)
