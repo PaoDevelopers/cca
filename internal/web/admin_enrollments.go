@@ -97,10 +97,11 @@ type placement struct {
 	budgeted   bool
 }
 
-// groupEnrollmentRows collects consecutive rows sharing a course and
-// policy. Order within a course is preserved, because placement is an
-// ordered batch: students compete for the same seats and earlier rows
-// win when a course fills mid-batch.
+// groupEnrollmentRows gathers each course's rows, wherever they sit in
+// the file, into runs sharing a policy. Order within a course is
+// preserved, because placement is an ordered batch: students compete
+// for the same seats and earlier rows win when a course fills
+// mid-batch. A row repeating an enrollment is skipped.
 //
 // Groups are then sorted by course id. Each place_enrollments call
 // locks its own course, so a transaction making several of them takes
@@ -108,6 +109,9 @@ type placement struct {
 // such transaction is what stops two concurrent imports deadlocking.
 func groupEnrollmentRows(rows [][]string) ([]placement, error) {
 	var groups []placement
+
+	seen := make(map[importSeat]struct{}, len(rows))
+	latest := make(map[string]int)
 
 	for i, row := range rows {
 		droppable, err := parseBoolCell(row[2])
@@ -120,13 +124,21 @@ func groupEnrollmentRows(rows [][]string) ([]placement, error) {
 			return nil, rowError(i, "counts_toward_budget: "+err.Error())
 		}
 
-		last := len(groups) - 1
-		if last >= 0 && groups[last].courseID == row[0] &&
-			groups[last].droppable == droppable && groups[last].budgeted == budgeted {
+		seat := importSeat{CourseID: row[0], StudentID: row[1]}
+		if _, repeat := seen[seat]; repeat {
+			continue
+		}
+
+		seen[seat] = struct{}{}
+
+		last, started := latest[row[0]]
+		if started && groups[last].droppable == droppable && groups[last].budgeted == budgeted {
 			groups[last].studentIDs = append(groups[last].studentIDs, row[1])
 
 			continue
 		}
+
+		latest[row[0]] = len(groups)
 
 		groups = append(groups, placement{
 			courseID:   row[0],
