@@ -4,8 +4,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/PaoDevelopers/cca/internal/db"
 )
 
@@ -98,22 +96,6 @@ type placementInput struct {
 	RaiseCapacity bool     `json:"raise_capacity"`
 }
 
-func nullEnrollmentPolicy(p *db.EnrollmentPolicy) db.NullEnrollmentPolicy {
-	if p == nil {
-		return db.NullEnrollmentPolicy{EnrollmentPolicy: "", Valid: false}
-	}
-
-	return db.NullEnrollmentPolicy{EnrollmentPolicy: *p, Valid: true}
-}
-
-func nullBool(b *bool) pgtype.Bool {
-	if b == nil {
-		return pgtype.Bool{Bool: false, Valid: false}
-	}
-
-	return pgtype.Bool{Bool: *b, Valid: true}
-}
-
 func (in placementInput) validate() string {
 	if in.CourseID == "" {
 		return "course_id must not be empty"
@@ -156,10 +138,10 @@ func (app *Server) apiEnrollmentsPlace(w http.ResponseWriter, r *http.Request, a
 	if err := app.queries.PlaceEnrollments(ctx, db.PlaceEnrollmentsParams{
 		PCourseID:              in.CourseID,
 		PStudentIds:            in.StudentIDs,
-		PPolicy:                nullEnrollmentPolicy(in.Policy),
+		PPolicy:                pgEnrollmentPolicy(in.Policy),
 		PAccept:                in.Accept,
 		PRaiseCapacityStudents: raiseStudents,
-		PStudentDroppable:      nullBool(in.StudentDroppable),
+		PStudentDroppable:      pgBool(in.StudentDroppable),
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
 
@@ -214,8 +196,8 @@ func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, 
 	if err := app.queries.SetEnrollmentPolicy(ctx, db.SetEnrollmentPolicyParams{
 		PCourseID:         in.CourseID,
 		PStudentIds:       in.StudentIDs,
-		PPolicy:           nullEnrollmentPolicy(in.Policy),
-		PStudentDroppable: nullBool(in.StudentDroppable),
+		PPolicy:           pgEnrollmentPolicy(in.Policy),
+		PStudentDroppable: pgBool(in.StudentDroppable),
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", in.CourseID), slog.Int("student_count", len(in.StudentIDs)))
 
@@ -234,7 +216,7 @@ func (app *Server) apiEnrollmentsPolicy(w http.ResponseWriter, r *http.Request, 
 
 // Removal is monotone: it can only shrink the violation set, so there
 // is nothing to accept and nothing to re-judge. The droppability bit
-// binds students, not administrators, so a forced placement comes out
+// binds students, not administrators, so a locked placement comes out
 // here like any other.
 func (app *Server) apiEnrollmentsRemove(w http.ResponseWriter, r *http.Request, aui *UserInfoAdmin) {
 	ctx, cancel := writeCtx(r.Context())

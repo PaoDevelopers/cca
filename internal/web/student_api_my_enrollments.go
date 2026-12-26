@@ -11,9 +11,8 @@ import (
 )
 
 // A student has exactly three writes, and that is the whole of what a
-// student can mean: enroll, drop, and swap. Declining an invitation is
-// not a fourth — an invitation is an enrollment the student may drop,
-// so declining is dropping.
+// student can mean: enroll, drop, and swap. Declining a placement is
+// not a fourth: unless it is locked, the student drops it like any other.
 //
 // Swap is not sugar for drop-then-add. "I want this instead of that"
 // is one intention, and judging the new course with the old ones
