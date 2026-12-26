@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -208,10 +209,7 @@ func parseCSV(data []byte, shapes ...[]string) ([][]string, int, error) {
 	}
 
 	if shape < 0 {
-		// The first shape is the one to describe: it is the canonical
-		// one, and where several are accepted the others are
-		// tolerated spellings of it rather than equal alternatives.
-		return nil, 0, headerMismatch(header, shapes[0])
+		return nil, 0, headerMismatch(header, shapes...)
 	}
 
 	reader.FieldsPerRecord = len(shapes[shape])
@@ -280,7 +278,7 @@ func parseXLSX(data []byte, shapes ...[]string) ([][]string, int, error) {
 			return nil, 0, errEmptySpreadsheet
 		}
 
-		return nil, 0, headerMismatch(firstHeader, shapes[0])
+		return nil, 0, headerMismatch(firstHeader, shapes...)
 	case 1:
 		// The one unambiguous data sheet is the XLSX equivalent of the
 		// one table a CSV can contain.
@@ -409,6 +407,7 @@ func readXLSXSheet(book *excelize.File, sheet string, expected []string) ([][]st
 	)
 
 	rowNumber := 0
+	blankRow := 0
 
 	for iterator.Next() {
 		rowNumber++
@@ -454,9 +453,23 @@ func readXLSXSheet(book *excelize.File, sheet string, expected []string) ([][]st
 			normalized[i] = strings.TrimSpace(normalized[i])
 		}
 
-		if !allCellsEmpty(normalized) {
-			rows = append(rows, normalized)
+		if allCellsEmpty(normalized) {
+			if blankRow == 0 {
+				blankRow = rowNumber
+			}
+
+			continue
 		}
+
+		// Blank rows at the end are left by the spreadsheet. One in the
+		// middle cannot be skipped: errors number rows by position.
+		if blankRow != 0 {
+			_ = iterator.Close()
+
+			return nil, rowError(blankRow-2, "the row is blank; delete it and upload the file again")
+		}
+
+		rows = append(rows, normalized)
 	}
 
 	if err := iterator.Close(); err != nil {
@@ -516,7 +529,26 @@ func headerMatches(header []string, expected []string) bool {
 // headerMismatch names the first thing that is wrong, because a
 // spreadsheet with the wrong columns usually has exactly one thing
 // wrong with it and listing all ten buries it.
-func headerMismatch(header []string, expected []string) error {
+//
+// Where several shapes are accepted it describes the one sharing the
+// most columns with the file, and the first, canonical one on a tie.
+func headerMismatch(header []string, shapes ...[]string) error {
+	shared := func(shape []string) int {
+		n := 0
+
+		for _, col := range header {
+			if slices.Contains(shape, strings.TrimSpace(col)) {
+				n++
+			}
+		}
+
+		return n
+	}
+
+	expected := slices.MaxFunc(shapes, func(a, b []string) int {
+		return cmp.Compare(shared(a), shared(b))
+	})
+
 	for i, want := range expected {
 		if i >= len(header) {
 			return fmt.Errorf("%w: column %d is missing, expected %q",
