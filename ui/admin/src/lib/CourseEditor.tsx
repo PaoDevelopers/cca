@@ -12,8 +12,10 @@ import {
 	courseTermSuggestions,
 	type Course,
 	type LegalSex,
+	type SupportTeacher,
 } from "@common/types"
 import { useRef, useState, type ReactElement, type ReactNode } from "react"
+import { SupportTeachersField } from "./SupportTeachersField"
 
 interface Props {
 	// null means creating a new course.
@@ -109,6 +111,9 @@ export function CourseEditor({
 	const [teacherEmail, setTeacherEmail] = useState(
 		initial?.teacher_email ?? "",
 	)
+	const [supportTeachers, setSupportTeachers] = useState<SupportTeacher[]>([
+		...(initial?.support_teachers ?? []),
+	])
 	const [location, setLocation] = useState(initial?.location ?? "")
 	const [term, setTerm] = useState(initial?.term ?? "Season")
 	const [cost, setCost] = useState(initial?.cost ?? "")
@@ -158,6 +163,12 @@ export function CourseEditor({
 					category_id: categoryID,
 					teacher: teacher.trim(),
 					teacher_email: teacherEmail.trim(),
+					support_teachers: supportTeachers.map(
+						(t): SupportTeacher => ({
+							name: t.name.trim(),
+							email: t.email.trim(),
+						}),
+					),
 					location: location.trim(),
 					term: term.trim(),
 					cost: cost.trim(),
@@ -196,7 +207,7 @@ export function CourseEditor({
 						required
 					/>
 				</Field>
-				<Field label="Teacher">
+				<Field label="Lead teacher">
 					<Input
 						type="text"
 						value={teacher}
@@ -206,7 +217,7 @@ export function CourseEditor({
 						required
 					/>
 				</Field>
-				<Field label="Teacher e-mail">
+				<Field label="Lead teacher e-mail">
 					<Input
 						type="email"
 						value={teacherEmail}
@@ -304,6 +315,11 @@ export function CourseEditor({
 					Invite only
 				</Label>
 			</div>
+
+			<SupportTeachersField
+				value={supportTeachers}
+				onChange={setSupportTeachers}
+			/>
 
 			<Field label="Description">
 				<Textarea

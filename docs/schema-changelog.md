@@ -5,6 +5,57 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
+## Requirements adjustments and support teachers
+
+Fingerprint `853b4416…166f`. **Schema version 4 → 5.**
+
+New table `student_requirement_adjustments`: students held to something
+other than their grade's requirements, with notes for staff and a manual
+OK. `v_student_status` gains `requirement_status` (`OK`, `Unsatisfied`,
+`Manual OK`, `Verify`), which replaces the verdict the server and the
+student page each used to work out for themselves. `self_enroll`,
+`self_drop` and `self_swap` withdraw a manual OK, and clearing the
+enrollments section withdraws all of them.
+
+New table `course_support_teachers`: any number of teachers beside a
+course's lead, each with an e-mail address and optionally a name.
+`v_courses` gains `support_teachers`, and `create_course` and
+`update_course` a parameter for it. The course spreadsheet has a new last
+column, `support_teachers`, written `Name <address>; Name <address>`;
+files without it still load and leave the stored support teachers alone.
+
+`v_student_requirements` is rewritten for speed and returns what it did.
+
+Nobody is adjusted and no course has support teachers after the upgrade,
+so everything reads as it did before.
+
+The version moves because this binary reads the new tables and columns.
+Stop `cca`, apply the upgrade in one transaction, and start the new
+binary:
+
+```sh
+{ sed -n -e '/^CREATE TYPE requirement_status/,/;$/p' \
+	-e '/^CREATE DOMAIN email_address/,$p' \
+	internal/db/schemas/0002_types.sql
+  sed -n '/^CREATE TABLE student_requirement_adjustments/,$p' \
+	internal/db/schemas/0006_students.sql
+  sed -n '/^CREATE TABLE course_support_teachers/,$p' \
+	internal/db/schemas/0007_courses.sql
+  echo 'DROP VIEW v_student_status, v_student_requirements;'
+  echo 'DROP FUNCTION create_course, update_course;'
+  sed -n '/^CREATE VIEW v_courses AS/,/;$/p' \
+	internal/db/schemas/0010_course_views.sql |
+	sed 's/^CREATE VIEW /CREATE OR REPLACE VIEW /'
+  sed -n '/^CREATE VIEW v_student_requirements AS/,/^LEFT JOIN student_requirement_adjustments/p' \
+	internal/db/schemas/0011_enrollment_views.sql
+  sed 's/^CREATE FUNCTION /CREATE OR REPLACE FUNCTION /' \
+	internal/db/schemas/0013_enrollment_writes.sql \
+	internal/db/schemas/0015_course_writes.sql \
+	internal/db/schemas/0018_requirement_writes.sql
+  echo 'UPDATE schema_version SET version = 5 WHERE singleton;'
+} | psql -v ON_ERROR_STOP=1 -1 cca
+```
+
 ## Enrollment policy labels and capacity raising
 
 Fingerprint `4d42b9eb…5f63`. **Schema version 3 → 4.**

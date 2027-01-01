@@ -97,6 +97,50 @@ func (ns NullLegalSex) Value() (driver.Value, error) {
 	return string(ns.LegalSex), nil
 }
 
+type RequirementStatus string
+
+const (
+	RequirementStatusOK          RequirementStatus = "OK"
+	RequirementStatusUnsatisfied RequirementStatus = "Unsatisfied"
+	RequirementStatusManualOK    RequirementStatus = "Manual OK"
+	RequirementStatusVerify      RequirementStatus = "Verify"
+)
+
+func (e *RequirementStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = RequirementStatus(s)
+	case string:
+		*e = RequirementStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for RequirementStatus: %T", src)
+	}
+	return nil
+}
+
+type NullRequirementStatus struct {
+	RequirementStatus RequirementStatus `json:"requirement_status"`
+	Valid             bool              `json:"valid"` // Valid is true if RequirementStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullRequirementStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.RequirementStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.RequirementStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullRequirementStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.RequirementStatus), nil
+}
+
 type ReviewStatus string
 
 const (
@@ -177,6 +221,13 @@ type CoursePeriod struct {
 	PeriodID string `json:"period_id"`
 }
 
+type CourseSupportTeacher struct {
+	CourseID string      `json:"course_id"`
+	Position int32       `json:"position"`
+	Name     interface{} `json:"name"`
+	Email    interface{} `json:"email"`
+}
+
 type Enrollment struct {
 	StudentID        string           `json:"student_id"`
 	CourseID         string           `json:"course_id"`
@@ -232,22 +283,29 @@ type Student struct {
 	LegalSex LegalSex `json:"legal_sex"`
 }
 
+type StudentRequirementAdjustment struct {
+	StudentID string `json:"student_id"`
+	Notes     string `json:"notes"`
+	ManualOk  bool   `json:"manual_ok"`
+}
+
 type VCourse struct {
-	ID                string      `json:"id"`
-	Name              string      `json:"name"`
-	Description       string      `json:"description"`
-	CategoryID        string      `json:"category_id"`
-	Teacher           string      `json:"teacher"`
-	TeacherEmail      string      `json:"teacher_email"`
-	Location          string      `json:"location"`
-	Term              string      `json:"term"`
-	Cost              string      `json:"cost"`
-	MaxStudents       pgtype.Int8 `json:"max_students"`
-	InviteOnly        bool        `json:"invite_only"`
-	CurrentStudents   int64       `json:"current_students"`
-	PeriodIds         []string    `json:"period_ids"`
-	AllowedLegalSexes []LegalSex  `json:"allowed_legal_sexes"`
-	AllowedGradeIds   []string    `json:"allowed_grade_ids"`
+	ID                string          `json:"id"`
+	Name              string          `json:"name"`
+	Description       string          `json:"description"`
+	CategoryID        string          `json:"category_id"`
+	Teacher           string          `json:"teacher"`
+	TeacherEmail      string          `json:"teacher_email"`
+	Location          string          `json:"location"`
+	Term              string          `json:"term"`
+	Cost              string          `json:"cost"`
+	MaxStudents       pgtype.Int8     `json:"max_students"`
+	InviteOnly        bool            `json:"invite_only"`
+	CurrentStudents   int64           `json:"current_students"`
+	PeriodIds         []string        `json:"period_ids"`
+	AllowedLegalSexes []LegalSex      `json:"allowed_legal_sexes"`
+	AllowedGradeIds   []string        `json:"allowed_grade_ids"`
+	SupportTeachers   SupportTeachers `json:"support_teachers"`
 }
 
 type VEnrollment struct {
@@ -302,11 +360,12 @@ type VStudentRequirement struct {
 }
 
 type VStudentStatus struct {
-	StudentID              string      `json:"student_id"`
-	StudentName            string      `json:"student_name"`
-	GradeID                string      `json:"grade_id"`
-	BudgetedPeriodsUsed    int64       `json:"budgeted_periods_used"`
-	MaxBudgetedPeriods     pgtype.Int8 `json:"max_budgeted_periods"`
-	DistinctCategoriesUsed int64       `json:"distinct_categories_used"`
-	MinDistinctCategories  int64       `json:"min_distinct_categories"`
+	StudentID              string            `json:"student_id"`
+	StudentName            string            `json:"student_name"`
+	GradeID                string            `json:"grade_id"`
+	BudgetedPeriodsUsed    int64             `json:"budgeted_periods_used"`
+	MaxBudgetedPeriods     pgtype.Int8       `json:"max_budgeted_periods"`
+	DistinctCategoriesUsed int64             `json:"distinct_categories_used"`
+	MinDistinctCategories  int64             `json:"min_distinct_categories"`
+	RequirementStatus      RequirementStatus `json:"requirement_status"`
 }

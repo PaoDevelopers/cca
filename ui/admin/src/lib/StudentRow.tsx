@@ -1,21 +1,21 @@
 // One student's row, and their week under it when it is expanded.
 import type { AdminStudent } from "@common/adminApi"
 import { Checkbox } from "@common/components/ui/input"
-import { Badge } from "@common/components/ui/badge"
 import { Button } from "@common/components/ui/button"
 import { TableCell, TableRow } from "@common/components/ui/table"
-import type { AdminEnrollment, Course } from "@common/types"
+import type { AdminEnrollment, Course, RequirementStatus } from "@common/types"
 import { memo, type ReactElement } from "react"
 import { AdminSchedule } from "./AdminSchedule"
 import { ConfirmDelete } from "./ConfirmDelete"
 import { CalendarIcon, ListIcon, PencilIcon, SignInIcon } from "./icons"
+import { RequirementBadge } from "./RequirementBadge"
 
 interface Props {
 	selected: boolean
 	onselect: (checked: boolean) => void
 	student: AdminStudent
 	budget: string
-	requirements: string
+	requirements: RequirementStatus
 	busy: boolean
 	scheduleOpen: boolean
 	periods: string[]
@@ -68,13 +68,7 @@ function StudentRowImpl({
 				<TableCell>{student.legal_sex}</TableCell>
 				<TableCell className="tabular-nums">{budget}</TableCell>
 				<TableCell>
-					<Badge
-						variant={
-							requirements === "OK" ? "secondary" : "destructive"
-						}
-					>
-						{requirements}
-					</Badge>
+					<RequirementBadge status={requirements} />
 				</TableCell>
 				<TableCell>
 					<div className="flex flex-wrap gap-1">

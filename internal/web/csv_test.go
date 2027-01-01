@@ -377,6 +377,48 @@ func TestXLSXImportPadsTrailingEmptyCells(t *testing.T) {
 	}
 }
 
+// A file exported before support teachers has no such column. It has to
+// keep loading, and has to be told apart from one that has the column
+// and leaves it blank, which says there are none.
+func TestCourseImportWithAndWithoutSupportTeachers(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		columns []string
+		cell    *string
+	}{
+		{"without the column", courseImportColumnsNoSupport, nil},
+		{"with it blank", courseImportColumns, new("")},
+		{"with it filled", courseImportColumns, new("Ann <ann@example.org>")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			row := make([]string, len(tc.columns))
+
+			row[courseColID] = "CH"
+			if tc.cell != nil {
+				row[courseColSupportTeachers] = *tc.cell
+			}
+
+			body := strings.Join(tc.columns, ",") + "\n" + strings.Join(row, ",") + "\n"
+
+			rows, _, err := readSpreadsheetUploadAny(httptest.NewRecorder(),
+				uploadFile(t, "courses.csv", []byte(body)),
+				courseImportColumns, courseImportColumnsNoSupport)
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("read: %v (%d rows)", err, len(rows))
+			}
+
+			got := courseRowElement(rows[0]).SupportTeachers
+			if (got == nil) != (tc.cell == nil) || (got != nil && *got != *tc.cell) {
+				t.Errorf("support teachers = %v, want %v", got, tc.cell)
+			}
+		})
+	}
+}
+
 // Dropping a blank row would renumber every row under it, and errors
 // would name rows with nothing wrong in them.
 func TestXLSXImportNamesABlankRowAndIgnoresTrailingOnes(t *testing.T) {

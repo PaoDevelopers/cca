@@ -69,8 +69,8 @@ func (app *Server) apiGradesCreate(w http.ResponseWriter, r *http.Request, aui *
 // Name and the advisory minimum: neither is any rule's input, so
 // neither can invalidate an enrollment.
 //
-// The minimum is still an input to something. requirements_met, on
-// every row of the admin's student table, is
+// The minimum is still an input to something. requirement_status, on
+// every row of the admin's student table, asks for
 // distinct_categories_used >= min_distinct_categories and every
 // requirement met — so raising the minimum makes students stop
 // satisfying it. See the broadcast at the end.

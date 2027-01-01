@@ -58,5 +58,11 @@ SELECT
 		 FROM course_allowed_grades cag
 		 JOIN grades g ON g.id = cag.grade_id
 		 WHERE cag.course_id = c.id),
-		'{}')::TEXT[] AS allowed_grade_ids
+		'{}')::TEXT[] AS allowed_grade_ids,
+	COALESCE(
+		(SELECT jsonb_agg(jsonb_build_object(
+				'name', st.name, 'email', st.email) ORDER BY st.position)
+		 FROM course_support_teachers st
+		 WHERE st.course_id = c.id),
+		'[]')::support_teachers AS support_teachers
 FROM courses c;

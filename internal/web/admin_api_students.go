@@ -39,7 +39,7 @@ func (app *Server) apiStudentsList(w http.ResponseWriter, r *http.Request, _ *Us
 	ctx, cancel := readCtx(r.Context())
 	defer cancel()
 
-	students, err := app.queries.GetStudents(ctx)
+	students, err := app.queries.GetAdminStudents(ctx)
 	if err != nil {
 		app.apiDBError(r, w, err)
 

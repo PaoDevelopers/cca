@@ -109,7 +109,7 @@ func (app *Server) handleAdmCoursesExport(w http.ResponseWriter, r *http.Request
 	ctx, cancel := readCtx(r.Context())
 	defer cancel()
 
-	courses, err := app.queries.GetCourses(ctx)
+	courses, err := app.queries.GetCoursesForExport(ctx)
 	if err != nil {
 		app.apiDBError(r, w, err, slog.String("admin_username", aui.Username))
 
@@ -139,6 +139,7 @@ func (app *Server) handleAdmCoursesExport(w http.ResponseWriter, r *http.Request
 			course.CategoryID,
 			strings.Join(legalSexes, ","),
 			strings.Join(course.AllowedGradeIds, ","),
+			course.SupportTeachersCell,
 		})
 	}
 

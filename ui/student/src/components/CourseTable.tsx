@@ -2,11 +2,13 @@ import type { ReactElement } from "react"
 import { capacityLabel } from "@common/capacity"
 import type { CourseActions, CourseRow } from "@/lib/enrollment"
 import { EnrollmentActions } from "./EnrollmentActions"
+import { TeacherName } from "./TeacherName"
 
 const columns = [
 	"ID",
 	"Title",
 	"Teacher",
+	"Support teachers",
 	"Location",
 	"Category",
 	"Periods",
@@ -69,16 +71,19 @@ export function CourseTable({
 								</th>
 								<td className={cellClass}>{course.name}</td>
 								<td className={cellClass}>
-									{course.teacher_email !== "" ? (
-										<a
-											className="underline underline-offset-2"
-											href={`mailto:${course.teacher_email}`}
-										>
-											{course.teacher}
-										</a>
-									) : (
-										course.teacher
-									)}
+									<TeacherName
+										name={course.teacher}
+										email={course.teacher_email}
+									/>
+								</td>
+								<td className={cellClass}>
+									<ul>
+										{course.support_teachers.map((t) => (
+											<li key={t.email}>
+												<TeacherName {...t} />
+											</li>
+										))}
+									</ul>
 								</td>
 								<td className={cellClass}>{course.location}</td>
 								<td className={cellClass}>

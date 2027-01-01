@@ -94,11 +94,11 @@ work from the top.
 
 ### P3: Needed, blocks nothing urgent
 
-- [ ] Requirements adjustment for a student,
+- [x] Requirements adjustment for a student,
       with a tick box, notes on what is required and why,
       and a manual OK that counts as neither OK nor unsatisfied.
       It turns to a red "Verify" if the student's activities change.
-- [ ] Any number of support teachers with e-mail addresses on a course,
+- [x] Any number of support teachers with e-mail addresses on a course,
       beside the one lead teacher,
       and include them when copying addresses.
 - [ ] Filter courses by staff-led, student-led and external-led.

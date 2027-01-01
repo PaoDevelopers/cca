@@ -9,6 +9,9 @@ const variants = {
 	// destructive on destructive/15 is 3.6:1; dark mode's red is light.
 	destructive:
 		"border-transparent bg-destructive/15 text-[color-mix(in_oklch,var(--destructive),black_25%)] dark:text-destructive",
+	// The same darkened red as a fill, for what must not be overlooked.
+	solidDestructive:
+		"border-transparent bg-[color-mix(in_oklch,var(--destructive),black_25%)] text-destructive-foreground",
 	outline: "text-foreground",
 } as const
 

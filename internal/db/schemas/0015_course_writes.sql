@@ -54,6 +54,70 @@ BEGIN
 END;
 $$;
 
+-- Support teachers, as the one spreadsheet cell that carries them:
+-- "Name <address>; Name <address>", which is also how a mail client
+-- writes several people. A bare address is somebody without a name,
+-- and a line break separates as well as a semicolon does.
+--
+-- Nothing is refused here. Whatever does not read as a name and an
+-- address is passed on whole as the address, for the domain to reject.
+CREATE FUNCTION parse_support_teachers(p_cell TEXT)
+RETURNS JSONB
+LANGUAGE sql
+IMMUTABLE
+BEGIN ATOMIC
+SELECT COALESCE(jsonb_agg(jsonb_build_object(
+		'name', CASE WHEN named
+			THEN btrim(split_part(part, '<', 1), space_chars())
+			ELSE '' END,
+		'email', CASE WHEN named
+			THEN btrim(rtrim(split_part(part, '<', 2), '>'), space_chars())
+			ELSE part END)
+	ORDER BY ord), '[]'::JSONB)
+FROM (
+	SELECT btrim(raw, space_chars()) AS part, ord,
+		btrim(raw, space_chars()) ~ '^[^<>]*<[^<>]*>$' AS named
+	FROM regexp_split_to_table(p_cell, '[;\r\n]')
+		WITH ORDINALITY AS t(raw, ord)
+) parts
+WHERE part <> '';
+END;
+
+-- The inverse, for the export.
+CREATE FUNCTION format_support_teachers(p_teachers JSONB)
+RETURNS TEXT
+LANGUAGE sql
+IMMUTABLE
+BEGIN ATOMIC
+SELECT COALESCE(string_agg(
+	CASE WHEN t.value->>'name' = '' THEN t.value->>'email'
+		ELSE format('%s <%s>', t.value->>'name', t.value->>'email')
+	END, '; ' ORDER BY t.ord), '')
+FROM jsonb_array_elements(p_teachers) WITH ORDINALITY AS t(value, ord);
+END;
+
+-- Replaces a course's support teachers with the {name, email} elements
+-- given, in that order. An address stated twice keeps its first entry:
+-- it is a set member repeated, as a period stated twice is.
+-- The caller holds the course's lock, or has just inserted it.
+CREATE FUNCTION set_support_teachers(p_course_id entity_id, p_teachers JSONB)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	DELETE FROM course_support_teachers WHERE course_id = p_course_id;
+
+	INSERT INTO course_support_teachers (course_id, position, name, email)
+	SELECT p_course_id, u.ord::INTEGER, COALESCE(u.value->>'name', ''), u.value->>'email'
+	FROM (
+		SELECT DISTINCT ON (lower(t.value->>'email')) t.value, t.ord
+		FROM jsonb_array_elements(COALESCE(p_teachers, '[]'::JSONB))
+			WITH ORDINALITY AS t(value, ord)
+		ORDER BY lower(t.value->>'email'), t.ord
+	) u;
+END;
+$$;
+
 -- Creating a course cannot violate anything:
 -- it has no enrollees, so no rule has a subject.
 -- It still takes locks, though, and that is why it is not the
@@ -69,6 +133,7 @@ CREATE FUNCTION create_course(
 	p_category_id entity_id,
 	p_teacher trimmed_text_opt,
 	p_teacher_email trimmed_text_opt,
+	p_support_teachers support_teachers,
 	p_location trimmed_text_opt,
 	p_term trimmed_text_opt,
 	p_cost trimmed_text_opt,
@@ -90,6 +155,8 @@ BEGIN
 	VALUES (p_course_id, p_name, p_description, p_max_students,
 		p_invite_only, p_teacher, p_teacher_email, p_location,
 		p_term, p_cost, p_category_id);
+
+	PERFORM set_support_teachers(p_course_id, p_support_teachers);
 
 	INSERT INTO course_periods (course_id, period_id)
 	SELECT DISTINCT p_course_id, u
@@ -123,7 +190,7 @@ $$;
 -- course. Two facts, two names: an administrator who accepted one
 -- must not find that they have silently accepted the other.
 --
--- Everything else — name, description, teacher, location, term,
+-- Everything else — name, description, teachers, location, term,
 -- cost, category, invite_only — is no rule's input and re-judges
 -- nobody.
 CREATE FUNCTION update_course(
@@ -133,6 +200,7 @@ CREATE FUNCTION update_course(
 	p_category_id entity_id,
 	p_teacher trimmed_text_opt,
 	p_teacher_email trimmed_text_opt,
+	p_support_teachers support_teachers,
 	p_location trimmed_text_opt,
 	p_term trimmed_text_opt,
 	p_cost trimmed_text_opt,
@@ -198,6 +266,8 @@ BEGIN
 		invite_only = p_invite_only,
 		max_students = p_max_students
 	WHERE id = p_course_id;
+
+	PERFORM set_support_teachers(p_course_id, p_support_teachers);
 
 	DELETE FROM course_periods WHERE course_id = p_course_id;
 	INSERT INTO course_periods (course_id, period_id)
@@ -642,6 +712,16 @@ BEGIN
 				term = EXCLUDED.term,
 				cost = EXCLUDED.cost,
 				category_id = EXCLUDED.category_id;
+
+			-- Left alone when the file has no such column: a list
+			-- exported before there was one says nothing about them.
+			-- A column that is there and blank says there are none.
+			v_field := 'support_teachers';
+			IF e ? 'support_teachers' THEN
+				PERFORM set_support_teachers(v_new_id,
+					parse_support_teachers(
+						COALESCE(e->>'support_teachers', '')));
+			END IF;
 
 			-- The three sets are replaced wholesale, as in
 			-- update_course: the file states the arrangement it wants.

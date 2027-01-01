@@ -1,6 +1,22 @@
 -- name: GetStudents :many
 SELECT id, name, grade_id, legal_sex FROM students ORDER BY id;
 
+-- The administrator's list. The notes are staff only, which is why
+-- they are here and not in v_student_status, which students read.
+-- name: GetAdminStudents :many
+SELECT s.id, s.name, s.grade_id, s.legal_sex,
+	(a.student_id IS NOT NULL)::BOOLEAN AS requirements_adjusted,
+	COALESCE(a.notes, '')::TEXT AS requirement_notes
+FROM students s
+LEFT JOIN student_requirement_adjustments a ON a.student_id = s.id
+ORDER BY s.id;
+
+-- name: SetRequirementAdjustment :exec
+SELECT set_requirement_adjustment($1, $2, $3);
+
+-- name: ApproveRequirementAdjustment :exec
+SELECT approve_requirement_adjustment($1, $2);
+
 -- name: GetStudentStatus :many
 SELECT * FROM v_student_status ORDER BY student_id;
 

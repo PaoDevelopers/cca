@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const approveRequirementAdjustment = `-- name: ApproveRequirementAdjustment :exec
+SELECT approve_requirement_adjustment($1, $2)
+`
+
+type ApproveRequirementAdjustmentParams struct {
+	PStudentID string `json:"p_student_id"`
+	PNotes     string `json:"p_notes"`
+}
+
+func (q *Queries) ApproveRequirementAdjustment(ctx context.Context, arg ApproveRequirementAdjustmentParams) error {
+	_, err := q.db.Exec(ctx, approveRequirementAdjustment, arg.PStudentID, arg.PNotes)
+	return err
+}
+
 const deleteStudent = `-- name: DeleteStudent :execrows
 DELETE FROM students WHERE id = $1
 `
@@ -19,6 +33,53 @@ func (q *Queries) DeleteStudent(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getAdminStudents = `-- name: GetAdminStudents :many
+SELECT s.id, s.name, s.grade_id, s.legal_sex,
+	(a.student_id IS NOT NULL)::BOOLEAN AS requirements_adjusted,
+	COALESCE(a.notes, '')::TEXT AS requirement_notes
+FROM students s
+LEFT JOIN student_requirement_adjustments a ON a.student_id = s.id
+ORDER BY s.id
+`
+
+type GetAdminStudentsRow struct {
+	ID                   string   `json:"id"`
+	Name                 string   `json:"name"`
+	GradeID              string   `json:"grade_id"`
+	LegalSex             LegalSex `json:"legal_sex"`
+	RequirementsAdjusted bool     `json:"requirements_adjusted"`
+	RequirementNotes     string   `json:"requirement_notes"`
+}
+
+// The administrator's list. The notes are staff only, which is why
+// they are here and not in v_student_status, which students read.
+func (q *Queries) GetAdminStudents(ctx context.Context) ([]GetAdminStudentsRow, error) {
+	rows, err := q.db.Query(ctx, getAdminStudents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetAdminStudentsRow
+	for rows.Next() {
+		var i GetAdminStudentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.GradeID,
+			&i.LegalSex,
+			&i.RequirementsAdjusted,
+			&i.RequirementNotes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getStudentRequirements = `-- name: GetStudentRequirements :many
@@ -86,7 +147,7 @@ func (q *Queries) GetStudentRequirementsByID(ctx context.Context, studentID stri
 }
 
 const getStudentStatus = `-- name: GetStudentStatus :many
-SELECT student_id, student_name, grade_id, budgeted_periods_used, max_budgeted_periods, distinct_categories_used, min_distinct_categories FROM v_student_status ORDER BY student_id
+SELECT student_id, student_name, grade_id, budgeted_periods_used, max_budgeted_periods, distinct_categories_used, min_distinct_categories, requirement_status FROM v_student_status ORDER BY student_id
 `
 
 func (q *Queries) GetStudentStatus(ctx context.Context) ([]VStudentStatus, error) {
@@ -106,6 +167,7 @@ func (q *Queries) GetStudentStatus(ctx context.Context) ([]VStudentStatus, error
 			&i.MaxBudgetedPeriods,
 			&i.DistinctCategoriesUsed,
 			&i.MinDistinctCategories,
+			&i.RequirementStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -118,7 +180,7 @@ func (q *Queries) GetStudentStatus(ctx context.Context) ([]VStudentStatus, error
 }
 
 const getStudentStatusByID = `-- name: GetStudentStatusByID :one
-SELECT student_id, student_name, grade_id, budgeted_periods_used, max_budgeted_periods, distinct_categories_used, min_distinct_categories FROM v_student_status WHERE student_id = $1
+SELECT student_id, student_name, grade_id, budgeted_periods_used, max_budgeted_periods, distinct_categories_used, min_distinct_categories, requirement_status FROM v_student_status WHERE student_id = $1
 `
 
 func (q *Queries) GetStudentStatusByID(ctx context.Context, studentID string) (VStudentStatus, error) {
@@ -132,6 +194,7 @@ func (q *Queries) GetStudentStatusByID(ctx context.Context, studentID string) (V
 		&i.MaxBudgetedPeriods,
 		&i.DistinctCategoriesUsed,
 		&i.MinDistinctCategories,
+		&i.RequirementStatus,
 	)
 	return i, err
 }
@@ -163,6 +226,21 @@ func (q *Queries) GetStudents(ctx context.Context) ([]Student, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRequirementAdjustment = `-- name: SetRequirementAdjustment :exec
+SELECT set_requirement_adjustment($1, $2, $3)
+`
+
+type SetRequirementAdjustmentParams struct {
+	PStudentID string `json:"p_student_id"`
+	PAdjusted  bool   `json:"p_adjusted"`
+	PNotes     string `json:"p_notes"`
+}
+
+func (q *Queries) SetRequirementAdjustment(ctx context.Context, arg SetRequirementAdjustmentParams) error {
+	_, err := q.db.Exec(ctx, setRequirementAdjustment, arg.PStudentID, arg.PAdjusted, arg.PNotes)
+	return err
 }
 
 const upsertStudents = `-- name: UpsertStudents :exec

@@ -19,8 +19,16 @@
 
 -- Pending import rows go with them: a new season's file is not
 -- the answer to last season's postponed questions.
+--
+-- Every manual OK lapses too: it agreed to activities nobody has any
+-- more. The notes stay, because why a student is adjusted often
+-- outlives the season.
 -- name: DeleteAllEnrollments :exec
-WITH pending AS (DELETE FROM pending_enrollments)
+WITH pending AS (DELETE FROM pending_enrollments),
+lapsed AS (
+	UPDATE student_requirement_adjustments
+	SET manual_ok = FALSE WHERE manual_ok
+)
 DELETE FROM enrollments;
 
 -- name: DeleteAllStudents :exec

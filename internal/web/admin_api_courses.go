@@ -30,9 +30,13 @@ type courseInput struct {
 
 	Teacher      string `json:"teacher"`
 	TeacherEmail string `json:"teacher_email"`
-	Location     string `json:"location"`
-	Term         string `json:"term"`
-	Cost         string `json:"cost"`
+
+	// Everybody else teaching it, in the order to list them.
+	SupportTeachers db.SupportTeachers `json:"support_teachers"`
+
+	Location string `json:"location"`
+	Term     string `json:"term"`
+	Cost     string `json:"cost"`
 
 	// null means no cap, as it does for a grade's budget. Absent is
 	// the same as null: a body that omits the field is asking for a
@@ -97,20 +101,21 @@ func (app *Server) apiCoursesCreate(w http.ResponseWriter, r *http.Request, aui 
 	// Creating a course cannot violate anything: it has no enrollees
 	// to re-judge, so create_course takes no accept list.
 	if err := app.queries.CreateCourse(ctx, db.CreateCourseParams{
-		PCourseID:     in.ID,
-		PName:         in.Name,
-		PDescription:  in.Description,
-		PCategoryID:   in.CategoryID,
-		PTeacher:      in.Teacher,
-		PTeacherEmail: in.TeacherEmail,
-		PLocation:     in.Location,
-		PTerm:         in.Term,
-		PCost:         in.Cost,
-		PInviteOnly:   in.InviteOnly,
-		PMaxStudents:  pgInt64(in.MaxStudents),
-		PPeriodIds:    in.PeriodIDs,
-		PLegalSexes:   in.AllowedLegalSexes,
-		PGradeIds:     in.AllowedGradeIDs,
+		PCourseID:        in.ID,
+		PName:            in.Name,
+		PDescription:     in.Description,
+		PCategoryID:      in.CategoryID,
+		PTeacher:         in.Teacher,
+		PTeacherEmail:    in.TeacherEmail,
+		PSupportTeachers: in.SupportTeachers,
+		PLocation:        in.Location,
+		PTerm:            in.Term,
+		PCost:            in.Cost,
+		PInviteOnly:      in.InviteOnly,
+		PMaxStudents:     pgInt64(in.MaxStudents),
+		PPeriodIds:       in.PeriodIDs,
+		PLegalSexes:      in.AllowedLegalSexes,
+		PGradeIds:        in.AllowedGradeIDs,
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", in.ID))
 
@@ -147,21 +152,22 @@ func (app *Server) apiCoursesUpdate(w http.ResponseWriter, r *http.Request, aui 
 	}
 
 	if err := app.queries.UpdateCourse(ctx, db.UpdateCourseParams{
-		PCourseID:     id,
-		PName:         in.Name,
-		PDescription:  in.Description,
-		PCategoryID:   in.CategoryID,
-		PTeacher:      in.Teacher,
-		PTeacherEmail: in.TeacherEmail,
-		PLocation:     in.Location,
-		PTerm:         in.Term,
-		PCost:         in.Cost,
-		PInviteOnly:   in.InviteOnly,
-		PMaxStudents:  pgInt64(in.MaxStudents),
-		PPeriodIds:    in.PeriodIDs,
-		PLegalSexes:   in.AllowedLegalSexes,
-		PGradeIds:     in.AllowedGradeIDs,
-		PAccept:       in.Accept,
+		PCourseID:        id,
+		PName:            in.Name,
+		PDescription:     in.Description,
+		PCategoryID:      in.CategoryID,
+		PTeacher:         in.Teacher,
+		PTeacherEmail:    in.TeacherEmail,
+		PSupportTeachers: in.SupportTeachers,
+		PLocation:        in.Location,
+		PTerm:            in.Term,
+		PCost:            in.Cost,
+		PInviteOnly:      in.InviteOnly,
+		PMaxStudents:     pgInt64(in.MaxStudents),
+		PPeriodIds:       in.PeriodIDs,
+		PLegalSexes:      in.AllowedLegalSexes,
+		PGradeIds:        in.AllowedGradeIDs,
+		PAccept:          in.Accept,
 	}); err != nil {
 		app.apiDBError(r, w, err, slog.String("course_id", id))
 

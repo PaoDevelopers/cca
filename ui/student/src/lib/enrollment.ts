@@ -279,6 +279,9 @@ export function filterCourses(
 				c.id.toLowerCase().includes(query) ||
 				c.description.toLowerCase().includes(query) ||
 				c.teacher.toLowerCase().includes(query) ||
+				c.support_teachers.some((t): boolean =>
+					`${t.name} ${t.email}`.toLowerCase().includes(query),
+				) ||
 				c.location.toLowerCase().includes(query)
 			)
 		) {

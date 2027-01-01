@@ -27,6 +27,7 @@ const courseImportColumns = [
 	"category",
 	"allowed_legal_sexes",
 	"allowed_grades",
+	"support_teachers",
 ]
 
 // How long the tab opened by "Sign in as" has to show the student's
@@ -54,6 +55,18 @@ interface SeededCourse {
 	id: string
 	// null for a course with no cap; see internal/db/schemas/0007.
 	max_students: number | null
+}
+
+// Waits for a copy to land. Polled from here because waitForFunction
+// takes the promise an async predicate returns as true, whatever it
+// resolves to, and reading the clipboard is async.
+async function clipboardHolds(page: Page, expected: string): Promise<void> {
+	const read = (): Promise<string> =>
+		page.evaluate((): Promise<string> => navigator.clipboard.readText())
+	for (let i = 0; i < 50 && (await read()) !== expected; i++) {
+		await page.waitForTimeout(100)
+	}
+	assert.equal(await read(), expected)
 }
 
 describe("admin", (): void => {
@@ -150,6 +163,109 @@ describe("admin", (): void => {
 		}
 	})
 
+	// One story, because each step is the state the next begins from:
+	// staff adjust a student, the student is told that and not why, and
+	// the student changing their activities asks staff to look again.
+	it("adjusts a student's requirements and asks again when they change activities", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(
+			"UPDATE grades SET min_distinct_categories = 1 WHERE id = 'Y9'",
+		)
+
+		try {
+			const page = await adminPage("#/students")
+			const row = page.locator("tbody tr", { hasText: "Bob Example" })
+			await row.getByText("Unsatisfied").waitFor()
+
+			await page.getByRole("button", { name: "Edit s1002" }).click()
+			const editor = page.getByRole("dialog")
+			await editor.getByLabel(/requirements are adjusted/).check()
+			await editor.getByLabel("Notes").fill("One activity: knee injury.")
+			await editor
+				.getByRole("button", { name: "Save s1002", exact: true })
+				.click()
+			await row.getByText("Verify").waitFor()
+
+			await page.getByRole("button", { name: "Edit s1002" }).click()
+			assert.equal(
+				await editor.getByLabel("Notes").inputValue(),
+				"One activity: knee injury.",
+			)
+			await editor
+				.getByRole("button", { name: "Mark as manual OK" })
+				.click()
+			await editor.getByText("Requirements Manual OK").waitFor()
+			await editor
+				.getByRole("button", { name: "Cancel editing s1002" })
+				.click()
+
+			// Counted apart from both the met and the short.
+			const selector = page.getByRole("combobox", {
+				name: "Requirements",
+			})
+			for (const [status, shown] of [
+				["Manual OK", "1 of 2"],
+				["Unsatisfied", "1 of 2"],
+				["OK", "0 of 2"],
+			] as const) {
+				await selector.selectOption({ label: status })
+				await page.getByText(`${shown} students shown`).waitFor()
+			}
+			await selector.selectOption({ label: "All" })
+
+			const student = await stack.contextFor("student", subjects.bob)
+			const own = await student.newPage()
+			const bodies: string[] = []
+			own.on("response", (response): void => {
+				if (response.url().includes("/student/api/")) {
+					void response.text().then(
+						(text): void => {
+							bodies.push(text)
+						},
+						(): void => undefined,
+					)
+				}
+			})
+			await own.goto("/student/")
+			await own
+				.getByText("CCA staff have adjusted your requirements.")
+				.first()
+				.waitFor()
+			assert.equal(await own.getByText(/not satisfied your/).count(), 0)
+
+			// The student's own change, through their own API.
+			const response = await own.request.put(
+				"/student/api/my_enrollments",
+				{ data: { course_id: "CH" } },
+			)
+			assert.ok(response.ok(), await response.text())
+			await row.getByText("Verify").waitFor()
+			assert.ok(bodies.length > 0)
+			assert.ok(!bodies.join("\n").includes("knee"))
+
+			await page.goto("/admin/#/")
+			await page.getByRole("link", { name: "1 to verify" }).click()
+			await page.getByText("1 of 2 students shown").waitFor()
+			assert.equal(await selector.inputValue(), "Verify")
+
+			// Clearing the tick says what goes with it.
+			await page.getByRole("button", { name: "Edit s1002" }).click()
+			await editor.getByLabel(/requirements are adjusted/).uncheck()
+			await editor.getByText(/deletes the notes/).waitFor()
+			await editor
+				.getByRole("button", { name: "Save s1002", exact: true })
+				.click()
+			await page.getByText("0 of 2 students shown").waitFor()
+		} finally {
+			stack.exec(`
+				DELETE FROM student_requirement_adjustments;
+				DELETE FROM enrollments WHERE student_id = '${subjects.bob}';
+				UPDATE grades SET min_distinct_categories = 0 WHERE id = 'Y9';
+			`)
+		}
+	})
+
 	it("lists the seeded students", async (): Promise<void> => {
 		const page = await adminPage("#/students")
 		await page.getByText("Alice Example").waitFor()
@@ -203,11 +319,7 @@ describe("admin", (): void => {
 		await page.getByText("1 of 2 students shown").waitFor()
 		await copy.click()
 		// Not the toast: the previous copy's "Copied 1." may still show.
-		await page.waitForFunction(
-			async (expected) =>
-				(await navigator.clipboard.readText()) === expected,
-			`${subjects.bob}@stu.ykpaoschool.cn`,
-		)
+		await clipboardHolds(page, `${subjects.bob}@stu.ykpaoschool.cn`)
 
 		// Nothing listed is nothing to copy, rather than an empty
 		// clipboard silently replacing what was in it.
@@ -216,14 +328,9 @@ describe("admin", (): void => {
 		assert.equal(await copy.isDisabled(), true)
 		await page.goto("/admin/#/courses")
 		await page.getByLabel("Select all filtered courses").check()
-		await page.getByText("2 without email").waitFor()
-		await page
-			.getByRole("button", { name: "Copy lead teacher emails" })
-			.click()
-		await page.waitForFunction(
-			async () =>
-				(await navigator.clipboard.readText()) === "mel@example.org",
-		)
+		await page.getByText("2 without lead email").waitFor()
+		await page.getByRole("button", { name: "Copy teacher emails" }).click()
+		await clipboardHolds(page, "mel@example.org")
 	})
 
 	// Signing in as a student, which is three things at once and only
@@ -891,6 +998,128 @@ describe("admin", (): void => {
 		})
 	})
 
+	it("lists support teachers on a course for staff and students", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+
+		try {
+			// Basketball's lead has an address and Chess's has none.
+			stack.exec(
+				"INSERT INTO course_support_teachers VALUES ('BB', 1, '', 'zed@example.org')",
+			)
+			const page = await adminPage("#/courses")
+			await page
+				.context()
+				.grantPermissions(["clipboard-read", "clipboard-write"])
+			const row = page.locator("tbody tr", { hasText: "Chess" })
+			await row.getByRole("button", { name: "Edit CH" }).click()
+
+			const editor = page.getByRole("dialog")
+			const add = editor.getByRole("button", {
+				name: "Add support teacher",
+			})
+			await add.click()
+			await add.click()
+			await add.click()
+			await editor.getByLabel("Support teacher 1 name").fill("Mistake")
+			await editor.getByLabel("Support teacher 2 name").fill("Zhao, Ann")
+			await editor
+				.getByLabel("Support teacher 2 e-mail")
+				.fill("ann@example.org")
+			await editor
+				.getByLabel("Support teacher 3 e-mail")
+				.fill("office@example.org")
+			await editor
+				.getByRole("button", { name: "Remove support teacher 1" })
+				.click()
+			await editor.getByRole("button", { name: "Save" }).click()
+			await row.getByText("Zhao, Ann; office@example.org").waitFor()
+
+			await page.locator("input[type=search]").fill("support:ann")
+			await page.getByText(/^1 of \d+ courses shown$/).waitFor()
+
+			// Copying reaches them too, after the lead where the lead
+			// can be reached at all.
+			const copied = async (expected: string): Promise<void> => {
+				await page
+					.getByRole("button", { name: "Copy teacher emails" })
+					.click()
+				await clipboardHolds(page, expected)
+			}
+			await page.getByLabel("Select CH", { exact: true }).check()
+			await page.getByText("1 without lead email").waitFor()
+			await copied("ann@example.org; office@example.org")
+			await page.getByLabel("Select CH", { exact: true }).uncheck()
+			await page.locator("input[type=search]").fill("")
+			await page.getByLabel("Select BB", { exact: true }).check()
+			await copied("mel@example.org; zed@example.org")
+
+			// The export, back in again, is the same list; and a file
+			// from before the column existed leaves it alone.
+			const exported = await (
+				await page.request.get("/admin/api/courses/export")
+			).text()
+			assert.ok(
+				exported.includes(
+					'"Zhao, Ann <ann@example.org>; office@example.org"',
+				),
+				exported,
+			)
+			const older = [
+				courseImportColumns.slice(0, -1).join(","),
+				"CH,Chess,,TUE2,10,false,Ray,,S206,Year,,SPORT,,",
+			].join("\n")
+			const stored = async (): Promise<unknown> => {
+				const courses = (await (
+					await page.request.get("/admin/api/courses")
+				).json()) as Array<Record<string, unknown>>
+				return courses.find((c): boolean => c["id"] === "CH")
+			}
+			const original = await stored()
+			for (const file of [exported, older]) {
+				const response = await page.request.post(
+					"/admin/api/courses/import",
+					{
+						multipart: {
+							spreadsheet: {
+								name: "courses.csv",
+								mimeType: "text/csv",
+								buffer: Buffer.from(file),
+							},
+						},
+					},
+				)
+				assert.ok(response.ok(), await response.text())
+				assert.deepEqual(await stored(), original)
+			}
+
+			const student = await stack.contextFor("student", subjects.alice)
+			const own = await student.newPage()
+			await own.goto("/student/")
+			await own.getByRole("button", { name: /All courses/ }).click()
+			const link = own.getByRole("link", { name: "Zhao, Ann" })
+			await link.first().waitFor()
+			assert.equal(
+				await link.first().getAttribute("href"),
+				"mailto:ann@example.org",
+			)
+
+			// Searching finds a course by who supports it, by name and
+			// by address.
+			const cards = own.locator("article.card")
+			for (const typed of ["zhao", "office@example"]) {
+				await own.getByPlaceholder("Search CCAs...").fill(typed)
+				await own.getByText("Basketball").waitFor({ state: "detached" })
+				assert.equal(await cards.count(), 1, typed)
+				assert.match(await cards.innerText(), /Chess/)
+				await own.getByPlaceholder("Search CCAs...").fill("")
+				await own.getByText("Basketball").first().waitFor()
+			}
+		} finally {
+			stack.exec("DELETE FROM course_support_teachers")
+		}
+	})
+
 	// The course import is one call to upsert_courses, so a file with
 	// several mistakes must come back naming all of them — that is the
 	// whole reason it is not a loop — and a good file must be
@@ -900,7 +1129,7 @@ describe("admin", (): void => {
 		await page.getByText("Basketball").waitFor()
 
 		const header = courseImportColumns.join(",")
-		const good = "GOOD,Good course,,MON1,10,false,,,,Season,,SPORT,,"
+		const good = "GOOD,Good course,,MON1,10,false,,,,Season,,SPORT,,,"
 
 		const response = await page.request.post("/admin/api/courses/import", {
 			multipart: {
@@ -913,9 +1142,9 @@ describe("admin", (): void => {
 							good,
 							// Three distinct mistakes, on three
 							// distinct rows.
-							"lowercase,Bad id,,MON1,10,false,,,,Season,,SPORT,,",
-							"BAD2,Bad category,,MON1,10,false,,,,Season,,NOPE,,",
-							"BAD3,Bad capacity,,MON1,lots,false,,,,Season,,SPORT,,",
+							"lowercase,Bad id,,MON1,10,false,,,,Season,,SPORT,,,",
+							"BAD2,Bad category,,MON1,10,false,,,,Season,,NOPE,,,",
+							"BAD3,Bad capacity,,MON1,lots,false,,,,Season,,SPORT,,,",
 							// Trailing newline, as a spreadsheet writes.
 							"",
 						].join("\n"),
@@ -941,7 +1170,7 @@ describe("admin", (): void => {
 
 		// And each names the column it was rejected on. Three
 		// distinct mistakes that all read as "this value is wrong"
-		// leave an administrator scanning fourteen columns by hand.
+		// leave an administrator scanning fifteen columns by hand.
 		assert.deepEqual(
 			body.error.malformed
 				.slice()
@@ -966,7 +1195,7 @@ describe("admin", (): void => {
 
 		const file = [
 			courseImportColumns.join(","),
-			"YOGA,Yoga,Calm,WED3,15,false,Sam,,Studio,Season,,SPORT,F,Y9",
+			"YOGA,Yoga,Calm,WED3,15,false,Sam,,Studio,Season,,SPORT,F,Y9,Ann <ann@example.org>; bo@example.org",
 			"",
 		].join("\n")
 
@@ -1020,9 +1249,9 @@ describe("admin", (): void => {
 		// report success, with nothing to say "First" was discarded.
 		const file = [
 			courseImportColumns.join(","),
-			"DUP,First,,WED3,10,false,,,,Season,,SPORT,,",
-			"KEEP,Fine,,WED3,10,false,,,,Season,,SPORT,,",
-			"DUP,Second,,WED3,10,false,,,,Season,,SPORT,,",
+			"DUP,First,,WED3,10,false,,,,Season,,SPORT,,,",
+			"KEEP,Fine,,WED3,10,false,,,,Season,,SPORT,,,",
+			"DUP,Second,,WED3,10,false,,,,Season,,SPORT,,,",
 			"",
 		].join("\n")
 
@@ -1074,9 +1303,9 @@ describe("admin", (): void => {
 		// still means a cap that admits nobody.
 		const file = [
 			courseImportColumns.join(","),
-			"OPEN1,Open one,,WED3,,false,,,,Season,,SPORT,,",
-			"OPEN2,Open two,,WED3,unlimited,false,,,,Season,,SPORT,,",
-			"SHUT,Shut,,WED3,0,false,,,,Season,,SPORT,,",
+			"OPEN1,Open one,,WED3,,false,,,,Season,,SPORT,,,",
+			"OPEN2,Open two,,WED3,unlimited,false,,,,Season,,SPORT,,,",
+			"SHUT,Shut,,WED3,0,false,,,,Season,,SPORT,,,",
 			"",
 		].join("\n")
 
@@ -1485,11 +1714,7 @@ CH,${subjects.bob},true,Pre-coded
 		await page
 			.getByRole("button", { name: "Copy selected student emails" })
 			.click()
-		await page.waitForFunction(
-			async (expected) =>
-				(await navigator.clipboard.readText()) === expected,
-			`${subjects.alice}@stu.ykpaoschool.cn`,
-		)
+		await clipboardHolds(page, `${subjects.alice}@stu.ykpaoschool.cn`)
 
 		// Settled: dropping one side empties the list.
 		await page.request.delete("/admin/api/enrollments", {

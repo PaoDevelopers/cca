@@ -18,7 +18,8 @@ CREATE TABLE courses (
 	-- whose input constitutes the required sanction;
 	-- students may not enroll themselves.
 	invite_only BOOLEAN NOT NULL,
-	-- '' means unlisted.
+	-- The lead teacher; '' means unlisted.
+	-- See course_support_teachers for the others.
 	teacher trimmed_text_opt NOT NULL,
 	-- When set, students see the teacher's name as a mailto link.
 	-- '' means none.
@@ -90,3 +91,20 @@ CREATE INDEX course_allowed_grades_grade_id_idx
 -- course_allowed_legal_sexes needs no extra index:
 -- its only foreign key is course_id, which leads its primary key,
 -- and legal_sex is an enum, not a reference.
+
+-- The teachers helping the one lead named in courses.teacher, as many
+-- as there are. An address is required because reaching them is what
+-- the list is for.
+CREATE TABLE course_support_teachers (
+	course_id entity_id NOT NULL REFERENCES courses(id)
+		ON UPDATE CASCADE ON DELETE CASCADE,
+	-- The order staff listed them in.
+	position INTEGER NOT NULL,
+	name support_teacher_name NOT NULL,
+	email email_address NOT NULL,
+	PRIMARY KEY (course_id, position)
+);
+
+-- One entry per person, and an address is one person in any case.
+CREATE UNIQUE INDEX course_support_teachers_email_idx
+	ON course_support_teachers (course_id, lower(email));

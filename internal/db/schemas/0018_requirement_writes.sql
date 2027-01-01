@@ -114,3 +114,59 @@ BEGIN
 	END LOOP;
 END;
 $$;
+
+-- Requirements adjustments, one student at a time.
+--
+-- Two writes, because saving the notes and agreeing to the student's
+-- activities are different acts. Were they one form with one flag, an
+-- administrator rewording the notes would send back the sign-off their
+-- page was opened with, and quietly renew one the student's own change
+-- had withdrawn since.
+--
+-- Both lock the student first, as the self_* writes do, so a sign-off
+-- and a student's change are ordered rather than interleaved.
+
+-- Ticks or clears the box, and states the notes that go with it.
+-- Leaves an existing sign-off as it was. Clearing deletes the row.
+CREATE FUNCTION set_requirement_adjustment(
+	p_student_id localpart,
+	p_adjusted BOOLEAN,
+	p_notes TEXT
+)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	PERFORM lock_students(ARRAY[p_student_id]);
+
+	IF p_adjusted THEN
+		INSERT INTO student_requirement_adjustments (student_id, notes)
+		VALUES (p_student_id, COALESCE(p_notes, ''))
+		ON CONFLICT (student_id) DO UPDATE SET notes = EXCLUDED.notes;
+	ELSE
+		DELETE FROM student_requirement_adjustments
+		WHERE student_id = p_student_id;
+	END IF;
+END;
+$$;
+
+-- Signs off the student's activities as they stand, with the notes on
+-- screen, ticking the box if it was not.
+CREATE FUNCTION approve_requirement_adjustment(
+	p_student_id localpart,
+	p_notes TEXT
+)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	PERFORM lock_students(ARRAY[p_student_id]);
+
+	INSERT INTO student_requirement_adjustments
+		(student_id, notes, manual_ok)
+	VALUES (p_student_id, COALESCE(p_notes, ''), TRUE)
+	ON CONFLICT (student_id) DO UPDATE SET
+		notes = EXCLUDED.notes,
+		manual_ok = TRUE;
+END;
+$$;
