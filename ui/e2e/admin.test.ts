@@ -57,6 +57,18 @@ interface SeededCourse {
 	max_students: number | null
 }
 
+// Waits for a copy to land. Polled from here because waitForFunction
+// takes the promise an async predicate returns as true, whatever it
+// resolves to, and reading the clipboard is async.
+async function clipboardHolds(page: Page, expected: string): Promise<void> {
+	const read = (): Promise<string> =>
+		page.evaluate((): Promise<string> => navigator.clipboard.readText())
+	for (let i = 0; i < 50 && (await read()) !== expected; i++) {
+		await page.waitForTimeout(100)
+	}
+	assert.equal(await read(), expected)
+}
+
 describe("admin", (): void => {
 	let harness: Harness | null = null
 
@@ -307,11 +319,7 @@ describe("admin", (): void => {
 		await page.getByText("1 of 2 students shown").waitFor()
 		await copy.click()
 		// Not the toast: the previous copy's "Copied 1." may still show.
-		await page.waitForFunction(
-			async (expected) =>
-				(await navigator.clipboard.readText()) === expected,
-			`${subjects.bob}@stu.ykpaoschool.cn`,
-		)
+		await clipboardHolds(page, `${subjects.bob}@stu.ykpaoschool.cn`)
 
 		// Nothing listed is nothing to copy, rather than an empty
 		// clipboard silently replacing what was in it.
@@ -322,10 +330,7 @@ describe("admin", (): void => {
 		await page.getByLabel("Select all filtered courses").check()
 		await page.getByText("2 without lead email").waitFor()
 		await page.getByRole("button", { name: "Copy teacher emails" }).click()
-		await page.waitForFunction(
-			async () =>
-				(await navigator.clipboard.readText()) === "mel@example.org",
-		)
+		await clipboardHolds(page, "mel@example.org")
 	})
 
 	// Signing in as a student, which is three things at once and only
@@ -998,7 +1003,14 @@ describe("admin", (): void => {
 		const stack = harness
 
 		try {
+			// Basketball's lead has an address and Chess's has none.
+			stack.exec(
+				"INSERT INTO course_support_teachers VALUES ('BB', 1, '', 'zed@example.org')",
+			)
 			const page = await adminPage("#/courses")
+			await page
+				.context()
+				.grantPermissions(["clipboard-read", "clipboard-write"])
 			const row = page.locator("tbody tr", { hasText: "Chess" })
 			await row.getByRole("button", { name: "Edit CH" }).click()
 
@@ -1025,6 +1037,22 @@ describe("admin", (): void => {
 
 			await page.locator("input[type=search]").fill("support:ann")
 			await page.getByText(/^1 of \d+ courses shown$/).waitFor()
+
+			// Copying reaches them too, after the lead where the lead
+			// can be reached at all.
+			const copied = async (expected: string): Promise<void> => {
+				await page
+					.getByRole("button", { name: "Copy teacher emails" })
+					.click()
+				await clipboardHolds(page, expected)
+			}
+			await page.getByLabel("Select CH", { exact: true }).check()
+			await page.getByText("1 without lead email").waitFor()
+			await copied("ann@example.org; office@example.org")
+			await page.getByLabel("Select CH", { exact: true }).uncheck()
+			await page.locator("input[type=search]").fill("")
+			await page.getByLabel("Select BB", { exact: true }).check()
+			await copied("mel@example.org; zed@example.org")
 
 			// The export, back in again, is the same list; and a file
 			// from before the column existed leaves it alone.
@@ -1075,6 +1103,18 @@ describe("admin", (): void => {
 				await link.first().getAttribute("href"),
 				"mailto:ann@example.org",
 			)
+
+			// Searching finds a course by who supports it, by name and
+			// by address.
+			const cards = own.locator("article.card")
+			for (const typed of ["zhao", "office@example"]) {
+				await own.getByPlaceholder("Search CCAs...").fill(typed)
+				await own.getByText("Basketball").waitFor({ state: "detached" })
+				assert.equal(await cards.count(), 1, typed)
+				assert.match(await cards.innerText(), /Chess/)
+				await own.getByPlaceholder("Search CCAs...").fill("")
+				await own.getByText("Basketball").first().waitFor()
+			}
 		} finally {
 			stack.exec("DELETE FROM course_support_teachers")
 		}
@@ -1674,11 +1714,7 @@ CH,${subjects.bob},true,Pre-coded
 		await page
 			.getByRole("button", { name: "Copy selected student emails" })
 			.click()
-		await page.waitForFunction(
-			async (expected) =>
-				(await navigator.clipboard.readText()) === expected,
-			`${subjects.alice}@stu.ykpaoschool.cn`,
-		)
+		await clipboardHolds(page, `${subjects.alice}@stu.ykpaoschool.cn`)
 
 		// Settled: dropping one side empties the list.
 		await page.request.delete("/admin/api/enrollments", {
