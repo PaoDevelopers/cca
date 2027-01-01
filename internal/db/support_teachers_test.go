@@ -12,17 +12,6 @@ import (
 // Support teachers: any number on a course beside its one lead, each
 // with an address, written through the form or as one spreadsheet cell.
 
-func supportJSON(t *testing.T, teachers ...db.SupportTeacher) []byte {
-	t.Helper()
-
-	payload, err := json.Marshal(db.SupportTeachers(teachers))
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-
-	return payload
-}
-
 func wantSupport(t *testing.T, q *db.Queries, course string, want ...db.SupportTeacher) {
 	t.Helper()
 
@@ -51,7 +40,7 @@ func TestTheCourseFormStoresSupportTeachers(t *testing.T) {
 	// In the order given, not sorted: staff list them for a reason.
 	if err := q.CreateCourse(ctx, db.CreateCourseParams{
 		PCourseID: "NEW", PName: "New", PCategoryID: "ART",
-		PSupportTeachers: supportJSON(t, zoe, amy, bare),
+		PSupportTeachers: db.SupportTeachers{zoe, amy, bare},
 	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -61,8 +50,8 @@ func TestTheCourseFormStoresSupportTeachers(t *testing.T) {
 	// Editing replaces the list, and an address repeated in another
 	// case is the same person.
 	p := mainCourse()
-	p.PSupportTeachers = supportJSON(t, amy, zoe,
-		db.SupportTeacher{Name: "Amy again", Email: "AMY@example.org"})
+	p.PSupportTeachers = db.SupportTeachers{amy, zoe,
+		{Name: "Amy again", Email: "AMY@example.org"}}
 
 	if err := q.UpdateCourse(ctx, p); err != nil {
 		t.Fatalf("update: %v", err)
@@ -70,7 +59,7 @@ func TestTheCourseFormStoresSupportTeachers(t *testing.T) {
 
 	wantSupport(t, q, "MAIN", amy, zoe)
 
-	p.PSupportTeachers = supportJSON(t, zoe)
+	p.PSupportTeachers = db.SupportTeachers{zoe}
 	if err := q.UpdateCourse(ctx, p); err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -116,7 +105,7 @@ func TestSupportTeachersAreRefusedWithoutAUsableAddress(t *testing.T) {
 		{Name: "Amy; Zoe", Email: "amy@example.org"},
 	} {
 		p := mainCourse()
-		p.PSupportTeachers = supportJSON(t, bad)
+		p.PSupportTeachers = db.SupportTeachers{bad}
 		expectState(t, q.UpdateCourse(context.Background(), p), "23514")
 	}
 
@@ -224,7 +213,7 @@ func TestSupportTeachersSurviveTheSpreadsheetRoundTrip(t *testing.T) {
 
 	if err := q.CreateCourse(context.Background(), db.CreateCourseParams{
 		PCourseID: "SWIM", PName: "Swimming", PCategoryID: "SPORT",
-		PSupportTeachers: supportJSON(t, want...),
+		PSupportTeachers: want,
 	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}

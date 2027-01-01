@@ -56,26 +56,31 @@ JOIN courses c ON c.id = e.course_id;
 -- and was most of the database's time under load. The aggregate's
 -- plan does not depend on those estimates, and a student_id
 -- predicate still reaches inside it through the join.
+--
+-- It counts by category and only then meets the groups, so that an
+-- enrollment is matched with the groups of its student's own grade.
+-- Joined to the groups inside, every enrollment was counted towards
+-- every grade's, and all but one grade's share was thrown away.
 CREATE VIEW v_student_requirements AS
 SELECT
 	s.id AS student_id,
 	s.grade_id,
 	rg.id AS requirement_category_id,
 	rg.min_period_count,
-	COALESCE(sat.satisfied_periods, 0)::BIGINT AS satisfied_periods,
-	COALESCE(sat.satisfied_periods, 0) >= rg.min_period_count AS met
+	COALESCE(sum(used.periods), 0)::BIGINT AS satisfied_periods,
+	COALESCE(sum(used.periods), 0) >= rg.min_period_count AS met
 FROM students s
 JOIN grade_requirement_groups rg ON rg.grade_id = s.grade_id
+LEFT JOIN grade_requirement_group_categories m
+	ON m.requirement_category_id = rg.id
 LEFT JOIN (
-	SELECT e.student_id, m.requirement_category_id,
-		count(*) AS satisfied_periods
+	SELECT e.student_id, c.category_id, count(*) AS periods
 	FROM enrollments e
 	JOIN courses c ON c.id = e.course_id
 	JOIN course_periods cp ON cp.course_id = e.course_id
-	JOIN grade_requirement_group_categories m
-		ON m.category_id = c.category_id
-	GROUP BY e.student_id, m.requirement_category_id
-) sat ON sat.student_id = s.id AND sat.requirement_category_id = rg.id;
+	GROUP BY e.student_id, c.category_id
+) used ON used.student_id = s.id AND used.category_id = m.category_id
+GROUP BY s.id, rg.id;
 
 -- Where each student stands, one row per student.
 --
@@ -99,40 +104,35 @@ LEFT JOIN (
 -- All are advisory reads;
 -- enforcement of the budget belongs to the write layer.
 --
--- Requirements are folded in one aggregate and joined on, for the
--- reason v_student_requirements gives. The category count is a lateral
--- rather than a subquery in the select list because two columns read
--- it, and a select-list subquery would be run once for each.
+-- Both halves are folded in one aggregate each and joined on, for the
+-- reason v_student_requirements gives. Joining course_periods is what
+-- leaves unscheduled courses out of both counts.
 CREATE VIEW v_student_status AS
 SELECT
 	s.id AS student_id,
 	s.name AS student_name,
 	s.grade_id,
-	(SELECT count(*)
-	 FROM enrollments e
-	 JOIN course_periods cp ON cp.course_id = e.course_id
-	 WHERE e.student_id = s.id)::BIGINT AS budgeted_periods_used,
+	COALESCE(used.periods, 0)::BIGINT AS budgeted_periods_used,
 	g.max_budgeted_periods,
-	spread.distinct_categories_used,
+	COALESCE(used.categories, 0)::BIGINT AS distinct_categories_used,
 	g.min_distinct_categories,
 	(CASE
 		WHEN a.manual_ok THEN 'Manual OK'
 		WHEN a.student_id IS NOT NULL THEN 'Verify'
-		WHEN spread.distinct_categories_used >= g.min_distinct_categories
+		WHEN COALESCE(used.categories, 0) >= g.min_distinct_categories
 			AND COALESCE(r.met, TRUE) THEN 'OK'
 		ELSE 'Unsatisfied'
 	END)::requirement_status AS requirement_status
 FROM students s
 JOIN grades g ON g.id = s.grade_id
-CROSS JOIN LATERAL (
-	SELECT count(DISTINCT c.category_id)::BIGINT AS distinct_categories_used
+LEFT JOIN (
+	SELECT e.student_id, count(*) AS periods,
+		count(DISTINCT c.category_id) AS categories
 	FROM enrollments e
 	JOIN courses c ON c.id = e.course_id
-	WHERE e.student_id = s.id
-		AND EXISTS (SELECT 1
-			FROM course_periods cp
-			WHERE cp.course_id = c.id)
-) spread
+	JOIN course_periods cp ON cp.course_id = e.course_id
+	GROUP BY e.student_id
+) used ON used.student_id = s.id
 LEFT JOIN (
 	SELECT student_id, bool_and(met) AS met
 	FROM v_student_requirements

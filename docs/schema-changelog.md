@@ -7,7 +7,7 @@ against a live database, since there are no automatic migrations.
 
 ## Requirements adjustments and support teachers
 
-Fingerprint `8a68a4ef…f4ac`. **Schema version 4 → 5.**
+Fingerprint `853b4416…166f`. **Schema version 4 → 5.**
 
 New table `student_requirement_adjustments`: students held to something
 other than their grade's requirements, with notes for staff and a manual
@@ -24,6 +24,8 @@ course's lead, each with an e-mail address and optionally a name.
 column, `support_teachers`, written `Name <address>; Name <address>`;
 files without it still load and leave the stored support teachers alone.
 
+`v_student_requirements` is rewritten for speed and returns what it did.
+
 Nobody is adjusted and no course has support teachers after the upgrade,
 so everything reads as it did before.
 
@@ -39,12 +41,12 @@ binary:
 	internal/db/schemas/0006_students.sql
   sed -n '/^CREATE TABLE course_support_teachers/,$p' \
 	internal/db/schemas/0007_courses.sql
-  echo 'DROP VIEW v_student_status;'
+  echo 'DROP VIEW v_student_status, v_student_requirements;'
   echo 'DROP FUNCTION create_course, update_course;'
   sed -n '/^CREATE VIEW v_courses AS/,/;$/p' \
 	internal/db/schemas/0010_course_views.sql |
 	sed 's/^CREATE VIEW /CREATE OR REPLACE VIEW /'
-  sed -n '/^CREATE VIEW v_student_status AS/,/^LEFT JOIN student_requirement_adjustments/p' \
+  sed -n '/^CREATE VIEW v_student_requirements AS/,/^LEFT JOIN student_requirement_adjustments/p' \
 	internal/db/schemas/0011_enrollment_views.sql
   sed 's/^CREATE FUNCTION /CREATE OR REPLACE FUNCTION /' \
 	internal/db/schemas/0013_enrollment_writes.sql \

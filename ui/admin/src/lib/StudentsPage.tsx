@@ -65,13 +65,15 @@ const columns: Array<{ key: SortKey; label: string }> = [
 	{ key: "requirements", label: "Requirements" },
 ]
 
-// The filter box's term for one of the Requirements selector's options.
-const requirementsTerm =
-	/(?:^|\s)requirements:(ok|unsatisfied|manual-ok|verify)(?=\s|$)/i
-
 // How the filter box spells a status: its terms are split on spaces.
 const statusTerm = (status: RequirementStatus): string =>
 	status.replace(" ", "-")
+
+// The filter box's term for one of the Requirements selector's options.
+const requirementsTerm = new RegExp(
+	`(?:^|\\s)requirements:(${requirementStatuses.map(statusTerm).join("|")})(?=\\s|$)`,
+	"i",
+)
 
 export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()

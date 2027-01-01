@@ -476,14 +476,19 @@ END;
 -- v_student_status asks for another look. Called by the self_* writes
 -- alone, under the student's lock: staff who place or remove somebody
 -- already know what they did.
+--
+-- plpgsql for its plan cache, as unaccepted_violations is: as sql it
+-- was planned on every student write, 0.14 ms against 0.01 ms.
 CREATE FUNCTION withdraw_manual_ok(p_student_id localpart)
 RETURNS void
-LANGUAGE sql
-BEGIN ATOMIC
-UPDATE student_requirement_adjustments
-SET manual_ok = FALSE
-WHERE student_id = p_student_id AND manual_ok;
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	UPDATE student_requirement_adjustments
+	SET manual_ok = FALSE
+	WHERE student_id = p_student_id AND manual_ok;
 END;
+$$;
 
 -- A student enrolls themselves.
 -- Judged by judge_self_enrollment, giving nothing up.

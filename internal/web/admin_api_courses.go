@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 
@@ -99,13 +98,6 @@ func (app *Server) apiCoursesCreate(w http.ResponseWriter, r *http.Request, aui 
 		return
 	}
 
-	supportTeachers, err := json.Marshal(in.SupportTeachers)
-	if err != nil {
-		app.apiInternalError(r, w, err)
-
-		return
-	}
-
 	// Creating a course cannot violate anything: it has no enrollees
 	// to re-judge, so create_course takes no accept list.
 	if err := app.queries.CreateCourse(ctx, db.CreateCourseParams{
@@ -115,7 +107,7 @@ func (app *Server) apiCoursesCreate(w http.ResponseWriter, r *http.Request, aui 
 		PCategoryID:      in.CategoryID,
 		PTeacher:         in.Teacher,
 		PTeacherEmail:    in.TeacherEmail,
-		PSupportTeachers: supportTeachers,
+		PSupportTeachers: in.SupportTeachers,
 		PLocation:        in.Location,
 		PTerm:            in.Term,
 		PCost:            in.Cost,
@@ -159,13 +151,6 @@ func (app *Server) apiCoursesUpdate(w http.ResponseWriter, r *http.Request, aui 
 		return
 	}
 
-	supportTeachers, err := json.Marshal(in.SupportTeachers)
-	if err != nil {
-		app.apiInternalError(r, w, err)
-
-		return
-	}
-
 	if err := app.queries.UpdateCourse(ctx, db.UpdateCourseParams{
 		PCourseID:        id,
 		PName:            in.Name,
@@ -173,7 +158,7 @@ func (app *Server) apiCoursesUpdate(w http.ResponseWriter, r *http.Request, aui 
 		PCategoryID:      in.CategoryID,
 		PTeacher:         in.Teacher,
 		PTeacherEmail:    in.TeacherEmail,
-		PSupportTeachers: supportTeachers,
+		PSupportTeachers: in.SupportTeachers,
 		PLocation:        in.Location,
 		PTerm:            in.Term,
 		PCost:            in.Cost,

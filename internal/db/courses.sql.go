@@ -17,21 +17,21 @@ SELECT create_course($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
 `
 
 type CreateCourseParams struct {
-	PCourseID        string      `json:"p_course_id"`
-	PName            string      `json:"p_name"`
-	PDescription     string      `json:"p_description"`
-	PCategoryID      string      `json:"p_category_id"`
-	PTeacher         string      `json:"p_teacher"`
-	PTeacherEmail    string      `json:"p_teacher_email"`
-	PSupportTeachers []byte      `json:"p_support_teachers"`
-	PLocation        string      `json:"p_location"`
-	PTerm            string      `json:"p_term"`
-	PCost            string      `json:"p_cost"`
-	PInviteOnly      bool        `json:"p_invite_only"`
-	PMaxStudents     pgtype.Int8 `json:"p_max_students"`
-	PPeriodIds       []string    `json:"p_period_ids"`
-	PLegalSexes      []LegalSex  `json:"p_legal_sexes"`
-	PGradeIds        []string    `json:"p_grade_ids"`
+	PCourseID        string          `json:"p_course_id"`
+	PName            string          `json:"p_name"`
+	PDescription     string          `json:"p_description"`
+	PCategoryID      string          `json:"p_category_id"`
+	PTeacher         string          `json:"p_teacher"`
+	PTeacherEmail    string          `json:"p_teacher_email"`
+	PSupportTeachers SupportTeachers `json:"p_support_teachers"`
+	PLocation        string          `json:"p_location"`
+	PTerm            string          `json:"p_term"`
+	PCost            string          `json:"p_cost"`
+	PInviteOnly      bool            `json:"p_invite_only"`
+	PMaxStudents     pgtype.Int8     `json:"p_max_students"`
+	PPeriodIds       []string        `json:"p_period_ids"`
+	PLegalSexes      []LegalSex      `json:"p_legal_sexes"`
+	PGradeIds        []string        `json:"p_grade_ids"`
 }
 
 // p_max_students is named rather than positional because it is the
@@ -301,22 +301,22 @@ SELECT update_course($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
 `
 
 type UpdateCourseParams struct {
-	PCourseID        string      `json:"p_course_id"`
-	PName            string      `json:"p_name"`
-	PDescription     string      `json:"p_description"`
-	PCategoryID      string      `json:"p_category_id"`
-	PTeacher         string      `json:"p_teacher"`
-	PTeacherEmail    string      `json:"p_teacher_email"`
-	PSupportTeachers []byte      `json:"p_support_teachers"`
-	PLocation        string      `json:"p_location"`
-	PTerm            string      `json:"p_term"`
-	PCost            string      `json:"p_cost"`
-	PInviteOnly      bool        `json:"p_invite_only"`
-	PMaxStudents     pgtype.Int8 `json:"p_max_students"`
-	PPeriodIds       []string    `json:"p_period_ids"`
-	PLegalSexes      []LegalSex  `json:"p_legal_sexes"`
-	PGradeIds        []string    `json:"p_grade_ids"`
-	PAccept          []string    `json:"p_accept"`
+	PCourseID        string          `json:"p_course_id"`
+	PName            string          `json:"p_name"`
+	PDescription     string          `json:"p_description"`
+	PCategoryID      string          `json:"p_category_id"`
+	PTeacher         string          `json:"p_teacher"`
+	PTeacherEmail    string          `json:"p_teacher_email"`
+	PSupportTeachers SupportTeachers `json:"p_support_teachers"`
+	PLocation        string          `json:"p_location"`
+	PTerm            string          `json:"p_term"`
+	PCost            string          `json:"p_cost"`
+	PInviteOnly      bool            `json:"p_invite_only"`
+	PMaxStudents     pgtype.Int8     `json:"p_max_students"`
+	PPeriodIds       []string        `json:"p_period_ids"`
+	PLegalSexes      []LegalSex      `json:"p_legal_sexes"`
+	PGradeIds        []string        `json:"p_grade_ids"`
+	PAccept          []string        `json:"p_accept"`
 }
 
 func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) error {

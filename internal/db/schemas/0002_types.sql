@@ -220,8 +220,9 @@ CREATE DOMAIN email_address AS TEXT
 CREATE DOMAIN support_teacher_name AS TEXT
 	CHECK (is_single_line(VALUE) AND VALUE !~ '[<>;]');
 
--- A course's support teachers as its read model publishes them: an
--- array of {name, email} in the order staff listed them. A domain so
--- that the application can give it a type of its own.
+-- A course's support teachers as its read model publishes them and
+-- its writes take them: an array of {name, email} in the order staff
+-- listed them. A domain so that the application can give it a type of
+-- its own.
 CREATE DOMAIN support_teachers AS JSONB
 	CHECK (jsonb_typeof(VALUE) = 'array');

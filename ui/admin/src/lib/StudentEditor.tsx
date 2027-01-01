@@ -58,6 +58,7 @@ export function StudentEditor({
 	)
 	// Only what was edited, over whatever is stored now.
 	const [touched, setTouched] = useState<Adjustment | null>(null)
+	const saved = student === null ? null : adjustmentOf(student)
 
 	return (
 		<Dialog
@@ -159,15 +160,15 @@ export function StudentEditor({
 					</NativeSelect>
 				</Label>
 
-				{student !== null && (
+				{student !== null && saved !== null && (
 					<RequirementAdjustment
-						saved={adjustmentOf(student)}
-						value={touched ?? adjustmentOf(student)}
+						saved={saved}
+						value={touched ?? saved}
 						onChange={setTouched}
 						status={requirements}
 						busy={busy}
 						onmanualok={(): void => {
-							const { notes } = touched ?? adjustmentOf(student)
+							const { notes } = touched ?? saved
 							void onmanualok(student.id, notes).then(
 								(ok): void => {
 									if (ok) {
