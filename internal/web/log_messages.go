@@ -49,6 +49,8 @@ const (
 	logMsgAdminGradesRequirements        = "admin.grades.requirements"
 	logMsgAdminStudentsUpsert            = "admin.students.upsert"
 	logMsgAdminStudentsDelete            = "admin.students.delete"
+	logMsgAdminStudentsAdjust            = "admin.students.adjust"
+	logMsgAdminStudentsManualOK          = "admin.students.manual_ok"
 	logMsgAdminStudentsImpersonate       = "admin.students.impersonate"
 	logMsgAdminStudentsImport            = "admin.students.import"
 	logMsgAdminStudentsExport            = "admin.students.export"

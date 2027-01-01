@@ -1,5 +1,11 @@
 import type { ReactElement, ReactNode } from "react"
-import type { Category, Grade, StudentInfo } from "@common/types"
+import {
+	isAdjusted,
+	type Category,
+	type Grade,
+	type RequirementStatus,
+	type StudentInfo,
+} from "@common/types"
 import {
 	Card,
 	CardAction,
@@ -9,7 +15,7 @@ import {
 } from "@common/components/ui/card"
 import { Progress } from "@common/components/ui/progress"
 import { Separator } from "@common/components/ui/separator"
-import { RequirementsOverview } from "./Requirements"
+import { adjustedMessage, RequirementsOverview } from "./Requirements"
 
 interface Props {
 	user: StudentInfo | null
@@ -82,18 +88,25 @@ function greeting(hour: number): string {
 	return "Good evening"
 }
 
+const verdicts: Record<RequirementStatus, string> = {
+	OK: "You have satisfied your requirements.",
+	Unsatisfied: "You have not satisfied your requirements.",
+	// Whether staff have signed it off yet is theirs to chase.
+	"Manual OK": adjustedMessage,
+	Verify: adjustedMessage,
+}
+
 // The landing view: where the student stands, and the requirements they
 // are judged against. Every result here comes from /student/api/user_info;
 // the rules have one definition, and this is a view of it.
 export function HomePage({ user, grade, categories }: Props): ReactElement {
-	const allMet =
-		user !== null &&
-		user.requirements.every((r): boolean => r.met) &&
-		user.distinct_categories_used >= user.min_distinct_categories
+	const status = user?.requirement_status ?? "OK"
 
 	const showsVerdict =
 		user !== null &&
-		(user.requirements.length > 0 || user.min_distinct_categories > 0)
+		(isAdjusted(status) ||
+			user.requirements.length > 0 ||
+			user.min_distinct_categories > 0)
 
 	// The first name only. The header already carries the full name, and
 	// a second copy of it on the page is one more thing to read past —
@@ -158,14 +171,12 @@ export function HomePage({ user, grade, categories }: Props): ReactElement {
 									<Separator />
 									<p
 										className={
-											allMet
-												? "text-sm"
-												: "text-sm text-destructive"
+											status === "Unsatisfied"
+												? "text-sm text-destructive"
+												: "text-sm"
 										}
 									>
-										{allMet
-											? "You have satisfied your requirements."
-											: "You have not satisfied your requirements."}
+										{verdicts[status]}
 									</p>
 								</>
 							)}
@@ -174,7 +185,7 @@ export function HomePage({ user, grade, categories }: Props): ReactElement {
 				)}
 			</div>
 
-			{user !== null && (
+			{user !== null && !isAdjusted(status) && (
 				<RequirementsOverview
 					user={user}
 					grade={grade}

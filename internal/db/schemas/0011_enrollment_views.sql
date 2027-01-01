@@ -30,41 +30,6 @@ FROM enrollments e
 JOIN students s ON s.id = e.student_id
 JOIN courses c ON c.id = e.course_id;
 
--- Per-student derived numbers, one row per student.
---
--- budgeted_periods_used is the total periods of the student's
--- enrollments; a course meeting twice a week counts 2, and a course
--- with no periods yet charges 0.
---
--- distinct_categories_used counts distinct categories
--- over the student's enrollments in scheduled courses only
--- (courses with at least one period):
--- an unscheduled course occupies no time
--- and therefore satisfies nothing.
---
--- Both are advisory reads;
--- enforcement of the budget belongs to the write layer.
-CREATE VIEW v_student_status AS
-SELECT
-	s.id AS student_id,
-	s.name AS student_name,
-	s.grade_id,
-	(SELECT count(*)
-	 FROM enrollments e
-	 JOIN course_periods cp ON cp.course_id = e.course_id
-	 WHERE e.student_id = s.id)::BIGINT AS budgeted_periods_used,
-	g.max_budgeted_periods,
-	(SELECT count(DISTINCT c.category_id)
-	 FROM enrollments e
-	 JOIN courses c ON c.id = e.course_id
-	 WHERE e.student_id = s.id
-		AND EXISTS (SELECT 1
-			FROM course_periods cp
-			WHERE cp.course_id = c.id))::BIGINT AS distinct_categories_used,
-	g.min_distinct_categories
-FROM students s
-JOIN grades g ON g.id = s.grade_id;
-
 -- Requirement satisfaction,
 -- one row per student x requirement group of their grade.
 --
@@ -111,6 +76,69 @@ LEFT JOIN (
 		ON m.category_id = c.category_id
 	GROUP BY e.student_id, m.requirement_category_id
 ) sat ON sat.student_id = s.id AND sat.requirement_category_id = rg.id;
+
+-- Where each student stands, one row per student.
+--
+-- budgeted_periods_used is the total periods of the student's
+-- enrollments; a course meeting twice a week counts 2, and a course
+-- with no periods yet charges 0.
+--
+-- distinct_categories_used counts distinct categories
+-- over the student's enrollments in scheduled courses only
+-- (courses with at least one period):
+-- an unscheduled course occupies no time
+-- and therefore satisfies nothing.
+--
+-- requirement_status is the one verdict on the student's requirements:
+-- every requirement group met and the category spread reached, unless
+-- staff have adjusted the student, whose standing is then the sign-off
+-- alone. An adjustment nobody has signed off reads as Verify whether
+-- the sign-off was withdrawn or never given: either way it is waiting
+-- for staff.
+--
+-- All are advisory reads;
+-- enforcement of the budget belongs to the write layer.
+--
+-- Requirements are folded in one aggregate and joined on, for the
+-- reason v_student_requirements gives. The category count is a lateral
+-- rather than a subquery in the select list because two columns read
+-- it, and a select-list subquery would be run once for each.
+CREATE VIEW v_student_status AS
+SELECT
+	s.id AS student_id,
+	s.name AS student_name,
+	s.grade_id,
+	(SELECT count(*)
+	 FROM enrollments e
+	 JOIN course_periods cp ON cp.course_id = e.course_id
+	 WHERE e.student_id = s.id)::BIGINT AS budgeted_periods_used,
+	g.max_budgeted_periods,
+	spread.distinct_categories_used,
+	g.min_distinct_categories,
+	(CASE
+		WHEN a.manual_ok THEN 'Manual OK'
+		WHEN a.student_id IS NOT NULL THEN 'Verify'
+		WHEN spread.distinct_categories_used >= g.min_distinct_categories
+			AND COALESCE(r.met, TRUE) THEN 'OK'
+		ELSE 'Unsatisfied'
+	END)::requirement_status AS requirement_status
+FROM students s
+JOIN grades g ON g.id = s.grade_id
+CROSS JOIN LATERAL (
+	SELECT count(DISTINCT c.category_id)::BIGINT AS distinct_categories_used
+	FROM enrollments e
+	JOIN courses c ON c.id = e.course_id
+	WHERE e.student_id = s.id
+		AND EXISTS (SELECT 1
+			FROM course_periods cp
+			WHERE cp.course_id = c.id)
+) spread
+LEFT JOIN (
+	SELECT student_id, bool_and(met) AS met
+	FROM v_student_requirements
+	GROUP BY student_id
+) r ON r.student_id = s.id
+LEFT JOIN student_requirement_adjustments a ON a.student_id = s.id;
 
 -- The PowerSchool hand-off: one row per (student, course, period)
 -- occupancy cell, flat and denormalised because the receiving end

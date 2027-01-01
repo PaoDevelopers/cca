@@ -1,5 +1,7 @@
 import {
+	approveRequirementAdjustment,
 	deleteStudent,
+	setRequirementAdjustment,
 	startStudentSession,
 	upsertStudents,
 	type AdminStudent,
@@ -18,7 +20,11 @@ import {
 import { Checkbox } from "@common/components/ui/input"
 import { toast } from "@common/components/ui/toast"
 import { matchesFilter } from "@common/filter"
-import type { LegalSex } from "@common/types"
+import {
+	requirementStatuses,
+	type LegalSex,
+	type RequirementStatus,
+} from "@common/types"
 import {
 	startTransition,
 	useDeferredValue,
@@ -60,7 +66,12 @@ const columns: Array<{ key: SortKey; label: string }> = [
 ]
 
 // The filter box's term for one of the Requirements selector's options.
-const requirementsTerm = /(?:^|\s)requirements:(ok|unsatisfied)(?=\s|$)/i
+const requirementsTerm =
+	/(?:^|\s)requirements:(ok|unsatisfied|manual-ok|verify)(?=\s|$)/i
+
+// How the filter box spells a status: its terms are split on spaces.
+const statusTerm = (status: RequirementStatus): string =>
+	status.replace(" ", "-")
 
 export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const data = useAdminData()
@@ -168,8 +179,8 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 	const coursesOf = coursesByStudent(data.courses, data.enrollments)
 	const statusOf = statusByStudent(data.studentStatus)
 
-	const requirementsText = (id: string): string =>
-		(statusOf.get(id)?.requirements_met ?? true) ? "OK" : "Unsatisfied"
+	const requirementsOf = (id: string): RequirementStatus =>
+		statusOf.get(id)?.requirement_status ?? "OK"
 
 	// "2/4 periods", or just the count when the grade has no cap.
 	const budgetText = (id: string): string => {
@@ -202,14 +213,16 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 						name: s.name,
 						grade: { exact: s.grade_id },
 						sex: s.legal_sex,
-						requirements: { exact: requirementsText(s.id) },
+						requirements: {
+							exact: statusTerm(requirementsOf(s.id)),
+						},
 					}),
 				)
 
 	const filtered =
 		requirements === ""
 			? matches
-			: matches.filter((s) => requirementsText(s.id) === requirements)
+			: matches.filter((s) => requirementsOf(s.id) === requirements)
 
 	// The home page links here with the term in the box, so the selector
 	// shows it, and takes it out of the box once another option is picked.
@@ -218,7 +231,9 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 			? requirementsTerm.exec(filter)?.[1]?.toLowerCase()
 			: undefined
 	const typedRequirements =
-		["OK", "Unsatisfied"].find((o) => o.toLowerCase() === typed) ?? ""
+		requirementStatuses.find(
+			(status) => statusTerm(status).toLowerCase() === typed,
+		) ?? ""
 	const chooseRequirements = (next: string): void => {
 		setRequirements(next)
 		if (typed !== undefined) {
@@ -239,7 +254,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 			case "budget":
 				return statusOf.get(s.id)?.budgeted_periods_used ?? 0
 			case "requirements":
-				return requirementsText(s.id)
+				return requirementsOf(s.id)
 		}
 	}
 
@@ -334,14 +349,15 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 					name: "student name",
 					grade: "year group (exact)",
 					sex: "legal sex (F, M, X)",
-					requirements: "requirements (OK, Unsatisfied)",
+					requirements:
+						"requirements (OK, Unsatisfied, Manual-OK, Verify)",
 				}}
 				celFields={{
 					id: "student ID",
 					name: "student name",
 					grade: "year group",
 					legal_sex: "F, M, or X",
-					requirements_ok: "requirements satisfied (boolean)",
+					requirements: "OK, Unsatisfied, Manual OK, or Verify",
 					budgeted_periods: "budgeted periods used (number)",
 					max_budgeted_periods: "their cap, or null for none",
 					course_ids: "list of enrolled course IDs",
@@ -349,7 +365,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 					period_count: "periods occupied (number)",
 					enrollment_count: "number of enrollments",
 				}}
-				celExample={'grade == "Y9" && !requirements_ok'}
+				celExample={'grade == "Y9" && requirements == "Unsatisfied"'}
 			/>
 
 			{selectedIDs.length > 0 && (
@@ -436,7 +452,7 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 								enrollments={data.enrollments}
 								periods={data.periodIDs}
 								budget={budgetText(student.id)}
-								requirements={requirementsText(student.id)}
+								requirements={requirementsOf(student.id)}
 								scheduleOpen={scheduleFor === student.id}
 								onedit={(): void => {
 									setEditing(student.id)
@@ -479,18 +495,34 @@ export function StudentsPage({ filter, setFilter }: Props): ReactElement {
 						}
 						requirements={
 							editingStudent === null
-								? ""
-								: requirementsText(editingStudent.id)
+								? "OK"
+								: requirementsOf(editingStudent.id)
 						}
 						busy={data.busy}
 						onclose={(): void => {
 							setEditing(null)
 						}}
-						onsave={(draft): void => {
+						onmanualok={(id, notes): Promise<boolean> =>
+							run(async (): Promise<void> => {
+								await approveRequirementAdjustment(
+									id,
+									notes.trim(),
+								)
+								toast(`Marked ${id} as manual OK.`)
+							})
+						}
+						onsave={(draft, adjustment): void => {
 							// The same upsert the import uses: adding a student
 							// and correcting one are the same intention.
 							void runAccepting(async (accept): Promise<void> => {
 								await upsertStudents([draft], accept)
+								if (adjustment !== null) {
+									await setRequirementAdjustment(
+										draft.id,
+										adjustment.adjusted,
+										adjustment.notes.trim(),
+									)
+								}
 								setEditing(null)
 								toast(
 									editing === "new"

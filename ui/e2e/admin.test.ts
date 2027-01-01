@@ -150,6 +150,109 @@ describe("admin", (): void => {
 		}
 	})
 
+	// One story, because each step is the state the next begins from:
+	// staff adjust a student, the student is told that and not why, and
+	// the student changing their activities asks staff to look again.
+	it("adjusts a student's requirements and asks again when they change activities", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+		stack.exec(
+			"UPDATE grades SET min_distinct_categories = 1 WHERE id = 'Y9'",
+		)
+
+		try {
+			const page = await adminPage("#/students")
+			const row = page.locator("tbody tr", { hasText: "Bob Example" })
+			await row.getByText("Unsatisfied").waitFor()
+
+			await page.getByRole("button", { name: "Edit s1002" }).click()
+			const editor = page.getByRole("dialog")
+			await editor.getByLabel(/requirements are adjusted/).check()
+			await editor.getByLabel("Notes").fill("One activity: knee injury.")
+			await editor
+				.getByRole("button", { name: "Save s1002", exact: true })
+				.click()
+			await row.getByText("Verify").waitFor()
+
+			await page.getByRole("button", { name: "Edit s1002" }).click()
+			assert.equal(
+				await editor.getByLabel("Notes").inputValue(),
+				"One activity: knee injury.",
+			)
+			await editor
+				.getByRole("button", { name: "Mark as manual OK" })
+				.click()
+			await editor.getByText("Requirements Manual OK").waitFor()
+			await editor
+				.getByRole("button", { name: "Cancel editing s1002" })
+				.click()
+
+			// Counted apart from both the met and the short.
+			const selector = page.getByRole("combobox", {
+				name: "Requirements",
+			})
+			for (const [status, shown] of [
+				["Manual OK", "1 of 2"],
+				["Unsatisfied", "1 of 2"],
+				["OK", "0 of 2"],
+			] as const) {
+				await selector.selectOption({ label: status })
+				await page.getByText(`${shown} students shown`).waitFor()
+			}
+			await selector.selectOption({ label: "All" })
+
+			const student = await stack.contextFor("student", subjects.bob)
+			const own = await student.newPage()
+			const bodies: string[] = []
+			own.on("response", (response): void => {
+				if (response.url().includes("/student/api/")) {
+					void response.text().then(
+						(text): void => {
+							bodies.push(text)
+						},
+						(): void => undefined,
+					)
+				}
+			})
+			await own.goto("/student/")
+			await own
+				.getByText("CCA staff have adjusted your requirements.")
+				.first()
+				.waitFor()
+			assert.equal(await own.getByText(/not satisfied your/).count(), 0)
+
+			// The student's own change, through their own API.
+			const response = await own.request.put(
+				"/student/api/my_enrollments",
+				{ data: { course_id: "CH" } },
+			)
+			assert.ok(response.ok(), await response.text())
+			await row.getByText("Verify").waitFor()
+			assert.ok(bodies.length > 0)
+			assert.ok(!bodies.join("\n").includes("knee"))
+
+			await page.goto("/admin/#/")
+			await page.getByRole("link", { name: "1 to verify" }).click()
+			await page.getByText("1 of 2 students shown").waitFor()
+			assert.equal(await selector.inputValue(), "Verify")
+
+			// Clearing the tick says what goes with it.
+			await page.getByRole("button", { name: "Edit s1002" }).click()
+			await editor.getByLabel(/requirements are adjusted/).uncheck()
+			await editor.getByText(/deletes the notes/).waitFor()
+			await editor
+				.getByRole("button", { name: "Save s1002", exact: true })
+				.click()
+			await page.getByText("0 of 2 students shown").waitFor()
+		} finally {
+			stack.exec(`
+				DELETE FROM student_requirement_adjustments;
+				DELETE FROM enrollments WHERE student_id = '${subjects.bob}';
+				UPDATE grades SET min_distinct_categories = 0 WHERE id = 'Y9';
+			`)
+		}
+	})
+
 	it("lists the seeded students", async (): Promise<void> => {
 		const page = await adminPage("#/students")
 		await page.getByText("Alice Example").waitFor()

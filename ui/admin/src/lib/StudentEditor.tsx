@@ -1,6 +1,6 @@
 // The Sheet that adds a student or edits one. Mounted only while it is
 // open, so it can own its draft outright.
-import type { AdminStudent } from "@common/adminApi"
+import type { AdminStudent, StudentInput } from "@common/adminApi"
 import { Button } from "@common/components/ui/button"
 import {
 	Dialog,
@@ -11,8 +11,13 @@ import {
 	closeDialog,
 } from "@common/components/ui/dialog"
 import { Input, Label, NativeSelect } from "@common/components/ui/input"
-import type { LegalSex } from "@common/types"
+import type { LegalSex, RequirementStatus } from "@common/types"
 import { useState, type ReactElement } from "react"
+import {
+	adjustmentOf,
+	RequirementAdjustment,
+	type Adjustment,
+} from "./RequirementAdjustment"
 
 interface Props {
 	// null to add a new student.
@@ -21,9 +26,13 @@ interface Props {
 	sexes: LegalSex[]
 	// Standing, shown read-only while editing.
 	budget: string
-	requirements: string
+	requirements: RequirementStatus
 	busy: boolean
-	onsave: (draft: AdminStudent) => void
+	// The adjustment is null when it was not touched, so that saving a
+	// name cannot put back notes somebody else has since rewritten.
+	onsave: (draft: StudentInput, adjustment: Adjustment | null) => void
+	// Resolves to whether it took effect.
+	onmanualok: (id: string, notes: string) => Promise<boolean>
 	onclose: () => void
 }
 
@@ -35,6 +44,7 @@ export function StudentEditor({
 	requirements,
 	busy,
 	onsave,
+	onmanualok,
 	onclose,
 }: Props): ReactElement {
 	// The editor deliberately snapshots the student it was opened for:
@@ -46,6 +56,8 @@ export function StudentEditor({
 	const [legalSex, setLegalSex] = useState<LegalSex>(
 		student?.legal_sex ?? "F",
 	)
+	// Only what was edited, over whatever is stored now.
+	const [touched, setTouched] = useState<Adjustment | null>(null)
 
 	return (
 		<Dialog
@@ -61,12 +73,15 @@ export function StudentEditor({
 					if (trimmed === "" || gradeID === "") {
 						return
 					}
-					onsave({
-						id: trimmed,
-						name: name.trim(),
-						grade_id: gradeID,
-						legal_sex: legalSex,
-					})
+					onsave(
+						{
+							id: trimmed,
+							name: name.trim(),
+							grade_id: gradeID,
+							legal_sex: legalSex,
+						},
+						touched,
+					)
 				}}
 			>
 				<DialogHeader>
@@ -143,6 +158,26 @@ export function StudentEditor({
 						))}
 					</NativeSelect>
 				</Label>
+
+				{student !== null && (
+					<RequirementAdjustment
+						saved={adjustmentOf(student)}
+						value={touched ?? adjustmentOf(student)}
+						onChange={setTouched}
+						status={requirements}
+						busy={busy}
+						onmanualok={(): void => {
+							const { notes } = touched ?? adjustmentOf(student)
+							void onmanualok(student.id, notes).then(
+								(ok): void => {
+									if (ok) {
+										setTouched(null)
+									}
+								},
+							)
+						}}
+					/>
+				)}
 
 				<DialogFooter>
 					<Button

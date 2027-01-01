@@ -3,7 +3,7 @@
 // data the other pages already load; there is no endpoint of its own.
 import { capacityLabel, isFull } from "@common/capacity"
 import { Progress } from "@common/components/ui/progress"
-import type { Course } from "@common/types"
+import type { Course, RequirementStatus } from "@common/types"
 import { useEffect, type ReactElement, type ReactNode } from "react"
 import { useAdminData } from "./data"
 import { windowSummary } from "./GradeCard"
@@ -24,14 +24,18 @@ function fullest(courses: Course[], count: number): Course[] {
 		.slice(0, count)
 }
 
-function standing(total: number, short: number): string {
+// total counts the students their grade's requirements judge; those
+// signed off by hand are named beside them.
+function standing(total: number, short: number, manual: number): string {
+	const signedOff = manual === 0 ? [] : [`${String(manual)} manual OK`]
 	if (total === 0) {
-		return "no students"
+		return signedOff[0] ?? "no students"
 	}
-	if (short === 0) {
-		return `all ${String(total)} met`
-	}
-	return `${String(short)} of ${String(total)} still short`
+	const judged =
+		short === 0
+			? `all ${String(total)} met`
+			: `${String(short)} of ${String(total)} still short`
+	return [judged, ...signedOff].join(" · ")
 }
 
 export function HomePage(): ReactElement {
@@ -48,10 +52,11 @@ export function HomePage(): ReactElement {
 	const openGrades = data.grades.filter((g): boolean => g.is_open)
 	const fullCourses = data.courses.filter((c): boolean => isFull(c))
 	const enrolled = new Set(data.enrollments.map((e): string => e.student_id))
-	const unmet = new Set(
-		data.studentStatus
-			.filter((s): boolean => !s.requirements_met)
-			.map((s): string => s.student_id),
+	const standingOf = new Map(
+		data.studentStatus.map((s): [string, RequirementStatus] => [
+			s.student_id,
+			s.requirement_status,
+		]),
 	)
 
 	return (
@@ -140,19 +145,32 @@ export function HomePage(): ReactElement {
 					) : (
 						<ul className="flex flex-col gap-3 py-1">
 							{data.grades.map((g) => {
-								const ids = data.students
+								const statuses = data.students
 									.filter((s): boolean => s.grade_id === g.id)
-									.map((s): string => s.id)
-								const short = ids.filter((id): boolean =>
-									unmet.has(id),
-								).length
-								const met = ids.length - short
+									.map(
+										(s): RequirementStatus =>
+											standingOf.get(s.id) ?? "OK",
+									)
+								const counted = (
+									status: RequirementStatus,
+								): number =>
+									statuses.filter((s) => s === status).length
+								// Adjusted students are neither met nor
+								// short, so they are in no part of the
+								// fraction.
+								const met = counted("OK")
+								const short = counted("Unsatisfied")
+								const judged = met + short
+								const verify = counted("Verify")
 								const percent =
-									ids.length === 0
+									judged === 0
 										? 0
-										: Math.round((met / ids.length) * 100)
+										: Math.round((met / judged) * 100)
 								return (
-									<li key={g.id}>
+									<li
+										key={g.id}
+										className="flex flex-col gap-1"
+									>
 										<a
 											href={q(
 												"#/students",
@@ -166,8 +184,9 @@ export function HomePage(): ReactElement {
 												</span>
 												<span className="text-muted-foreground tabular-nums">
 													{standing(
-														ids.length,
+														judged,
 														short,
+														counted("Manual OK"),
 													)}
 												</span>
 											</span>
@@ -176,6 +195,17 @@ export function HomePage(): ReactElement {
 												aria-label={`${g.id}: ${String(percent)}% meet their requirements`}
 											/>
 										</a>
+										{verify > 0 && (
+											<a
+												href={q(
+													"#/students",
+													`grade:${g.id} requirements:Verify`,
+												)}
+												className="self-end text-sm font-medium text-destructive hover:underline"
+											>
+												{verify} to verify
+											</a>
+										)}
 									</li>
 								)
 							})}

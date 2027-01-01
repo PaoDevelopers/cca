@@ -98,7 +98,7 @@ export function studentCelContext(
 		name: student.name,
 		grade: student.grade_id,
 		legal_sex: student.legal_sex,
-		requirements_ok: status?.requirements_met ?? true,
+		requirements: status?.requirement_status ?? "OK",
 		budgeted_periods: status?.budgeted_periods_used ?? 0,
 		max_budgeted_periods: status?.max_budgeted_periods ?? null,
 		course_ids: enrolled.map((c): string => c.id),

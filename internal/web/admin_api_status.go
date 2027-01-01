@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/PaoDevelopers/cca/internal/db"
 )
 
 // Where every student stands: budget spent against their cap, distinct
@@ -34,10 +36,8 @@ type APIStudentStatus struct {
 
 	Requirements []studentRequirement `json:"requirements"`
 
-	// Every requirement met and the category spread reached. Derived
-	// here only because it is an "and" over the rows above, not a
-	// rule of its own.
-	RequirementsMet bool `json:"requirements_met"`
+	// The verdict on all of it, a staff adjustment included.
+	RequirementStatus db.RequirementStatus `json:"requirement_status"`
 }
 
 func (app *Server) apiStudentsStatus(w http.ResponseWriter, r *http.Request, _ *UserInfoAdmin) {
@@ -110,11 +110,6 @@ func (app *Server) studentStatus(ctx context.Context) ([]APIStudentStatus, error
 			list = []studentRequirement{}
 		}
 
-		met := row.DistinctCategoriesUsed >= row.MinDistinctCategories
-		for _, req := range list {
-			met = met && req.Met
-		}
-
 		out[i] = APIStudentStatus{
 			StudentID:              row.StudentID,
 			GradeID:                row.GradeID,
@@ -123,7 +118,7 @@ func (app *Server) studentStatus(ctx context.Context) ([]APIStudentStatus, error
 			DistinctCategoriesUsed: row.DistinctCategoriesUsed,
 			MinDistinctCategories:  row.MinDistinctCategories,
 			Requirements:           list,
-			RequirementsMet:        met,
+			RequirementStatus:      row.RequirementStatus,
 		}
 	}
 

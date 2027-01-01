@@ -1,4 +1,5 @@
 import { NativeSelect } from "@common/components/ui/input"
+import { requirementStatuses } from "@common/types"
 import type { ReactElement } from "react"
 
 export function RequirementsFilter({
@@ -16,8 +17,9 @@ export function RequirementsFilter({
 				onChange={(event) => onChange(event.currentTarget.value)}
 			>
 				<option value="">All</option>
-				<option>Unsatisfied</option>
-				<option>OK</option>
+				{requirementStatuses.map((status) => (
+					<option key={status}>{status}</option>
+				))}
 			</NativeSelect>
 		</label>
 	)

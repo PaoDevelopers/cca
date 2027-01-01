@@ -1,5 +1,10 @@
 import type { ReactElement } from "react"
-import type { Category, Grade, StudentInfo } from "@common/types"
+import {
+	isAdjusted,
+	type Category,
+	type Grade,
+	type StudentInfo,
+} from "@common/types"
 import {
 	Card,
 	CardContent,
@@ -15,6 +20,11 @@ interface Props {
 	grade: Grade | null
 	categories: Category[]
 }
+
+// For a student staff have adjusted. The grade's own requirements do
+// not apply to them, so this replaces them rather than joining them,
+// and why is between the student and the office.
+export const adjustedMessage = "CCA staff have adjusted your requirements."
 
 interface RequirementItem {
 	key: string
@@ -34,7 +44,7 @@ function requirementItems({
 	grade,
 	categories,
 }: Props): RequirementItem[] {
-	if (user === null) {
+	if (user === null || isAdjusted(user.requirement_status)) {
 		return []
 	}
 
@@ -124,16 +134,18 @@ export function RequirementsOverview(props: Props): ReactElement {
 export function RequirementsProgress(props: Props): ReactElement {
 	const items = requirementItems(props)
 	const complete = items.filter((item): boolean => item.met).length
+	let summary = `${String(complete)} of ${String(items.length)} complete`
+	if (props.user !== null && isAdjusted(props.user.requirement_status)) {
+		summary = adjustedMessage
+	} else if (items.length === 0) {
+		summary = "No additional requirements."
+	}
 
 	return (
 		<div className="flex flex-col gap-6">
 			<div className="flex flex-col gap-2">
 				<h2 className="text-lg font-semibold">Requirements progress</h2>
-				<p className="text-sm text-muted-foreground">
-					{items.length === 0
-						? "No additional requirements."
-						: `${String(complete)} of ${String(items.length)} complete`}
-				</p>
+				<p className="text-sm text-muted-foreground">{summary}</p>
 			</div>
 			{items.length > 0 && (
 				<div className="flex flex-col gap-5">

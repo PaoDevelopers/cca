@@ -5,6 +5,40 @@ This file records which of those changes also moved
 `db.ExpectedSchemaVersion`, and what an administrator has to run
 against a live database, since there are no automatic migrations.
 
+## Requirements adjustments
+
+Fingerprint `0f0a0df9…20cc`. **Schema version 4 → 5.**
+
+New table `student_requirement_adjustments`: students held to something
+other than their grade's requirements, with notes for staff and a manual
+OK. `v_student_status` gains `requirement_status` (`OK`, `Unsatisfied`,
+`Manual OK`, `Verify`), which replaces the verdict the server and the
+student page each used to work out for themselves. `self_enroll`,
+`self_drop` and `self_swap` withdraw a manual OK, and clearing the
+enrollments section withdraws all of them.
+
+Nobody is adjusted after the upgrade, so every student's standing reads
+as it did before.
+
+The version moves because this binary reads the new table and column.
+Stop `cca`, apply the upgrade in one transaction, and start the new
+binary:
+
+```sh
+{ sed -n '/^-- Where a student stands on their requirements/,/;$/p' \
+	internal/db/schemas/0002_types.sql
+  sed -n '/^CREATE TABLE student_requirement_adjustments/,$p' \
+	internal/db/schemas/0006_students.sql
+  echo 'DROP VIEW v_student_status;'
+  sed -n '/^CREATE VIEW v_student_status AS/,/^LEFT JOIN student_requirement_adjustments/p' \
+	internal/db/schemas/0011_enrollment_views.sql
+  sed 's/^CREATE FUNCTION /CREATE OR REPLACE FUNCTION /' \
+	internal/db/schemas/0013_enrollment_writes.sql \
+	internal/db/schemas/0018_requirement_writes.sql
+  echo 'UPDATE schema_version SET version = 5 WHERE singleton;'
+} | psql -v ON_ERROR_STOP=1 -1 cca
+```
+
 ## Enrollment policy labels and capacity raising
 
 Fingerprint `4d42b9eb…5f63`. **Schema version 3 → 4.**

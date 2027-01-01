@@ -9,6 +9,7 @@ import type {
 	LegalSex,
 	Period,
 	PeriodID,
+	RequirementStatus,
 	StudentID,
 	Violation,
 } from "./types"
@@ -271,11 +272,17 @@ export function deleteCourse(id: EntityID): Promise<void> {
 
 // Students.
 
-export interface AdminStudent {
+export interface StudentInput {
 	id: StudentID
 	name: string
 	grade_id: EntityID
 	legal_sex: LegalSex
+}
+
+export interface AdminStudent extends StudentInput {
+	requirements_adjusted: boolean
+	// Staff only; "" when there are none or no adjustment.
+	requirement_notes: string
 }
 
 export async function fetchStudents(): Promise<AdminStudent[]> {
@@ -287,7 +294,7 @@ export async function fetchStudents(): Promise<AdminStudent[]> {
 // either changes nothing, and every malformed element comes back at
 // once rather than one per attempt.
 export function upsertStudents(
-	students: AdminStudent[],
+	students: StudentInput[],
 	accept: string[] = [],
 ): Promise<void> {
 	return sendJSON("/admin/api/students", "PUT", { students, accept })
@@ -295,6 +302,32 @@ export function upsertStudents(
 
 export function deleteStudent(id: StudentID): Promise<void> {
 	return sendJSON(`/admin/api/students/${encodeURIComponent(id)}`, "DELETE")
+}
+
+// Ticks or clears a student's requirements adjustment. Clearing deletes
+// the notes and the manual OK; ticking leaves a manual OK as it was.
+export function setRequirementAdjustment(
+	id: StudentID,
+	adjusted: boolean,
+	notes: string,
+): Promise<void> {
+	return sendJSON(
+		`/admin/api/students/${encodeURIComponent(id)}/adjustment`,
+		"PUT",
+		{ adjusted, notes },
+	)
+}
+
+// Agrees to the student's activities as they stand, with these notes.
+export function approveRequirementAdjustment(
+	id: StudentID,
+	notes: string,
+): Promise<void> {
+	return sendJSON(
+		`/admin/api/students/${encodeURIComponent(id)}/adjustment/ok`,
+		"POST",
+		{ notes },
+	)
 }
 
 // Signs this browser in as a student, for looking at what they are
@@ -511,7 +544,7 @@ export interface StudentStatus {
 		satisfied_periods: number
 		met: boolean
 	}>
-	requirements_met: boolean
+	requirement_status: RequirementStatus
 }
 
 export async function fetchStudentStatus(): Promise<StudentStatus[]> {

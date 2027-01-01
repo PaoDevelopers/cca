@@ -471,6 +471,20 @@ SELECT EXISTS (SELECT 1 FROM students s WHERE s.id = p_student_id)
 		= (SELECT count(DISTINCT u) FROM unnest(p_course_ids) AS u);
 END;
 
+-- A manual OK is staff agreeing to the activities a student had when
+-- they looked, so a student changing those activities withdraws it and
+-- v_student_status asks for another look. Called by the self_* writes
+-- alone, under the student's lock: staff who place or remove somebody
+-- already know what they did.
+CREATE FUNCTION withdraw_manual_ok(p_student_id localpart)
+RETURNS void
+LANGUAGE sql
+BEGIN ATOMIC
+UPDATE student_requirement_adjustments
+SET manual_ok = FALSE
+WHERE student_id = p_student_id AND manual_ok;
+END;
+
 -- A student enrolls themselves.
 -- Judged by judge_self_enrollment, giving nothing up.
 -- Always creates a droppable row.
@@ -493,6 +507,8 @@ BEGIN
 
 	INSERT INTO enrollments (student_id, course_id, policy)
 	VALUES (p_student_id, p_course_id, 'Own pick');
+
+	PERFORM withdraw_manual_ok(p_student_id);
 END;
 $$;
 
@@ -539,6 +555,8 @@ BEGIN
 
 	DELETE FROM enrollments
 	WHERE student_id = p_student_id AND course_id = p_course_id;
+
+	PERFORM withdraw_manual_ok(p_student_id);
 END;
 $$;
 
@@ -574,6 +592,8 @@ BEGIN
 		AND course_id = ANY (p_old_course_ids);
 	INSERT INTO enrollments (student_id, course_id, policy)
 	VALUES (p_student_id, p_course_id, 'Own pick');
+
+	PERFORM withdraw_manual_ok(p_student_id);
 END;
 $$;
 

@@ -21,6 +21,13 @@ CREATE TYPE review_status AS ENUM
 CREATE TYPE enrollment_policy AS ENUM
 	('Pre-coded', 'Own pick', 'Admin added');
 
+-- Where a student stands on their requirements.
+-- The first two are the grade's rules, judged. The last two belong to
+-- students whose requirements staff have adjusted, whom those rules no
+-- longer describe: signed off by hand, or waiting for somebody to look.
+CREATE TYPE requirement_status AS ENUM
+	('OK', 'Unsatisfied', 'Manual OK', 'Verify');
+
 -- The technical key of an entity (category, grade, period, course),
 -- spoken by every machine interface
 -- (imports, API payloads, violation codes, logs).

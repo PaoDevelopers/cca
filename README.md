@@ -94,7 +94,7 @@ work from the top.
 
 ### P3: Needed, blocks nothing urgent
 
-- [ ] Requirements adjustment for a student,
+- [x] Requirements adjustment for a student,
       with a tick box, notes on what is required and why,
       and a manual OK that counts as neither OK nor unsatisfied.
       It turns to a red "Verify" if the student's activities change.

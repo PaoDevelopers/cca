@@ -152,6 +152,20 @@ export interface StudentRequirement {
 	met: boolean
 }
 
+// The server's verdict on a student's requirements. The last two are
+// students staff have adjusted, whom the grade's rules do not describe.
+export const requirementStatuses = [
+	"Unsatisfied",
+	"Verify",
+	"Manual OK",
+	"OK",
+] as const
+export type RequirementStatus = (typeof requirementStatuses)[number]
+
+export function isAdjusted(status: RequirementStatus): boolean {
+	return status === "Manual OK" || status === "Verify"
+}
+
 // What a student is and where they stand. Everything but the cap is
 // advisory; the cap itself is enforced by the server, not here.
 export interface StudentInfo {
@@ -163,4 +177,5 @@ export interface StudentInfo {
 	distinct_categories_used: number
 	min_distinct_categories: number
 	requirements: StudentRequirement[]
+	requirement_status: RequirementStatus
 }

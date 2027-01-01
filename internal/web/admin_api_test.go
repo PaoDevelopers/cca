@@ -96,6 +96,8 @@ func TestAdminAPIRejectsUnauthenticatedWithJSON(t *testing.T) {
 		{http.MethodPut, "/admin/api/students"},
 		{http.MethodDelete, "/admin/api/students/s1"},
 		{http.MethodPost, "/admin/api/students/s1/session"},
+		{http.MethodPut, "/admin/api/students/s1/adjustment"},
+		{http.MethodPost, "/admin/api/students/s1/adjustment/ok"},
 		{http.MethodGet, "/admin/api/enrollments"},
 		{http.MethodPost, "/admin/api/enrollments"},
 		{http.MethodDelete, "/admin/api/enrollments"},

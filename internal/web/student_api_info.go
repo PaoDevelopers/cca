@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/PaoDevelopers/cca/internal/db"
 )
 
 // What the student is and where they stand: their name and grade, the
@@ -29,6 +31,10 @@ type studentInfo struct {
 	MinDistinctCategories  int64 `json:"min_distinct_categories"`
 
 	Requirements []studentRequirement `json:"requirements"`
+
+	// The verdict on all of it. A student staff have adjusted is told
+	// that and nothing more: the notes are not read here.
+	RequirementStatus db.RequirementStatus `json:"requirement_status"`
 }
 
 type studentRequirement struct {
@@ -95,5 +101,6 @@ func (app *Server) handleStuAPIInfo(w http.ResponseWriter, r *http.Request, sui 
 		DistinctCategoriesUsed: status.DistinctCategoriesUsed,
 		MinDistinctCategories:  status.MinDistinctCategories,
 		Requirements:           list,
+		RequirementStatus:      status.RequirementStatus,
 	}, slog.String("student_id", sui.ID))
 }
