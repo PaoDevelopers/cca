@@ -9,6 +9,7 @@ import {
 import { capacityLabel } from "@common/capacity"
 import type { CourseActions, CourseRow } from "@/lib/enrollment"
 import { EnrollmentActions } from "./EnrollmentActions"
+import { TeacherName } from "./TeacherName"
 
 // One labelled fact. The label left, the value flush right: "Kitchen"
 // alone does not say it is a location.
@@ -147,17 +148,22 @@ export function CourseCard({
 
 			<dl className="flex flex-col gap-1.5 text-sm">
 				<Fact label="Teacher">
-					{course.teacher_email !== "" ? (
-						<a
-							className="underline underline-offset-2"
-							href={`mailto:${course.teacher_email}`}
-						>
-							{course.teacher}
-						</a>
-					) : (
-						course.teacher
-					)}
+					<TeacherName
+						name={course.teacher}
+						email={course.teacher_email}
+					/>
 				</Fact>
+				{course.support_teachers.length > 0 && (
+					<Fact label="Support teachers">
+						<ul>
+							{course.support_teachers.map((t) => (
+								<li key={t.email} className="truncate">
+									<TeacherName {...t} />
+								</li>
+							))}
+						</ul>
+					</Fact>
+				)}
 				<Fact label="Location">{course.location}</Fact>
 				<Fact label="Periods">{course.period_ids.join(", ")}</Fact>
 				<Fact label="Term">{course.term}</Fact>

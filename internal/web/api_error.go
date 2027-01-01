@@ -218,6 +218,11 @@ var domainMessages = map[string]string{
 	"trimmed_text_check": "This must not be empty, and must not begin or " +
 		"end with a space.",
 	"trimmed_text_opt_check": "This must not begin or end with a space.",
+	"email_address_check": "Each support teacher needs one e-mail " +
+		"address, written as name@example.org. In a spreadsheet, write " +
+		"Name <name@example.org> and put a semicolon between people.",
+	"support_teacher_name_check": "A support teacher's name must not " +
+		"contain < > or a semicolon.",
 	"count_value_check": "This must be a whole number between 0 and " +
 		"1000000.",
 }

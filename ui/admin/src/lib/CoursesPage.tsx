@@ -34,7 +34,11 @@ import {
 import { AddCourseStudent } from "./AddCourseStudent"
 import { ConfirmDelete } from "./ConfirmDelete"
 import { CourseEditor } from "./CourseEditor"
-import { courseCelContext } from "./courses"
+import {
+	courseCelContext,
+	supportTeacherNames,
+	teacherAddresses,
+} from "./courses"
 import { useAdminData } from "./data"
 import { DataTools } from "./DataTools"
 import { FilterBar } from "./FilterBar"
@@ -68,6 +72,7 @@ const optionalColumns = [
 	"Keep",
 	"Status",
 	"Lead teacher",
+	"Support teachers",
 	"Location",
 	"Category",
 	"Periods",
@@ -183,6 +188,9 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 						name: c.name,
 						category: { exact: c.category_id },
 						teacher: c.teacher,
+						support: c.support_teachers
+							.map((t): string => `${t.name} ${t.email}`)
+							.join("\n"),
 						location: c.location,
 						period: { exact: c.period_ids },
 						invite_only: c.invite_only ? "yes" : "no",
@@ -200,11 +208,13 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 	const liveSelected = selected.filter((id): boolean => liveIDs.has(id))
 	const selectedSet = new Set(liveSelected)
 
-	const teacherEmails = data.courses
-		.filter((c) => selectedSet.has(c.id))
-		.map((c) => c.teacher_email.trim())
-		.filter((address) => address !== "")
-	const missingEmails = liveSelected.length - teacherEmails.length
+	const selectedCourses = data.courses.filter((c) => selectedSet.has(c.id))
+	const teacherEmails = selectedCourses.flatMap(teacherAddresses)
+	// Of leads only: a support teacher cannot be without one, and one
+	// being reachable does not mean the lead will hear of it.
+	const missingEmails = selectedCourses.filter(
+		(c) => c.teacher_email.trim() === "",
+	).length
 	const allFilteredSelected =
 		filtered.length > 0 &&
 		filtered.every((c): boolean => selectedSet.has(c.id))
@@ -269,6 +279,7 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					name: "course title",
 					category: "category (exact)",
 					teacher: "lead teacher",
+					support: "a support teacher’s name or e-mail",
 					location: "room or venue",
 					period: "meeting period ID (exact)",
 					invite_only: "yes or no",
@@ -283,6 +294,8 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 					cost: "cost text, empty when free",
 					teacher: "lead teacher",
 					teacher_email: "lead teacher e-mail",
+					support_teachers: "list of support teachers’ names",
+					support_teacher_emails: "list of support teachers’ e-mails",
 					location: "room or venue",
 					invite_only: "invite-only (boolean)",
 					periods: "list of meeting period IDs",
@@ -320,10 +333,10 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								)
 							}}
 						>
-							Copy lead teacher emails
+							Copy teacher emails
 						</Button>
 						{missingEmails > 0 && (
-							<span>{missingEmails} without email</span>
+							<span>{missingEmails} without lead email</span>
 						)}
 						<ConfirmDelete
 							action="Delete"
@@ -439,6 +452,9 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 								sort={sort}
 								onSort={setSort}
 							/>
+						)}
+						{!hiddenColumns.includes("Support teachers") && (
+							<TableHead scope="col">Support teachers</TableHead>
 						)}
 						{!hiddenColumns.includes("Location") && (
 							<SortableHead
@@ -574,6 +590,15 @@ export function CoursesPage({ filter, setFilter }: Props): ReactElement {
 							<TableCell>{course.name}</TableCell>
 							{!hiddenColumns.includes("Lead teacher") && (
 								<TableCell>{course.teacher || "—"}</TableCell>
+							)}
+							{!hiddenColumns.includes("Support teachers") && (
+								// Breaks anywhere: an address is one long
+								// word, and would push the actions out of
+								// the window.
+								<TableCell className="min-w-28 wrap-anywhere whitespace-normal">
+									{supportTeacherNames(course).join("; ") ||
+										"—"}
+								</TableCell>
 							)}
 							{!hiddenColumns.includes("Location") && (
 								<TableCell>{course.location || "—"}</TableCell>

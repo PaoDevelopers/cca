@@ -30,7 +30,15 @@ var courseImportColumns = []string{
 	"category",
 	"allowed_legal_sexes",
 	"allowed_grades",
+	"support_teachers",
 }
+
+// The same columns as they stood before support teachers, for a file
+// exported then. Last in the list above so that one is a prefix of the
+// other and a row reads the same way in both.
+//
+//nolint:gochecknoglobals
+var courseImportColumnsNoSupport = courseImportColumns[:courseColSupportTeachers]
 
 // Column indices, named so the parser below reads as the spreadsheet
 // does rather than as a sequence of magic subscripts.
@@ -49,6 +57,7 @@ const (
 	courseColCategory
 	courseColLegalSexes
 	courseColGrades
+	courseColSupportTeachers
 )
 
 // courseElement is one element of an upsert_courses batch. The field
@@ -79,6 +88,10 @@ type courseElement struct {
 	PeriodIDs  []string `json:"period_ids"`
 	LegalSexes []string `json:"legal_sexes"`
 	GradeIDs   []string `json:"grade_ids"`
+
+	// The cell as it is, for the function to read. Nil when the file
+	// has no such column, which leaves the stored ones alone.
+	SupportTeachers *string `json:"support_teachers,omitzero"`
 }
 
 // A row of the course spreadsheet, transposed and not judged.
@@ -90,6 +103,11 @@ type courseElement struct {
 // six. Anything checked here instead would be a second copy to keep in
 // step, and would reject on the first bad row.
 func courseRowElement(row []string) courseElement {
+	var supportTeachers *string
+	if len(row) > courseColSupportTeachers {
+		supportTeachers = &row[courseColSupportTeachers]
+	}
+
 	return courseElement{
 		ID:           row[courseColID],
 		Name:         row[courseColName],
@@ -105,6 +123,8 @@ func courseRowElement(row []string) courseElement {
 		PeriodIDs:    splitList(row[courseColPeriods]),
 		LegalSexes:   splitList(row[courseColLegalSexes]),
 		GradeIDs:     splitList(row[courseColGrades]),
+
+		SupportTeachers: supportTeachers,
 	}
 }
 
@@ -126,7 +146,8 @@ func (app *Server) handleAdmCoursesImport(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	rows, err := readSpreadsheetUpload(w, r, courseImportColumns)
+	rows, _, err := readSpreadsheetUploadAny(w, r,
+		courseImportColumns, courseImportColumnsNoSupport)
 	if err != nil {
 		app.spreadsheetUploadError(r, w, err, slog.String("admin_username", aui.Username))
 

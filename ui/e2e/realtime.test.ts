@@ -370,6 +370,7 @@ describe("realtime", (): void => {
 				"category_id",
 				"teacher",
 				"teacher_email",
+				"support_teachers",
 				"location",
 				"term",
 				"cost",

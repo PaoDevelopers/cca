@@ -221,6 +221,13 @@ type CoursePeriod struct {
 	PeriodID string `json:"period_id"`
 }
 
+type CourseSupportTeacher struct {
+	CourseID string      `json:"course_id"`
+	Position int32       `json:"position"`
+	Name     interface{} `json:"name"`
+	Email    interface{} `json:"email"`
+}
+
 type Enrollment struct {
 	StudentID        string           `json:"student_id"`
 	CourseID         string           `json:"course_id"`
@@ -283,21 +290,22 @@ type StudentRequirementAdjustment struct {
 }
 
 type VCourse struct {
-	ID                string      `json:"id"`
-	Name              string      `json:"name"`
-	Description       string      `json:"description"`
-	CategoryID        string      `json:"category_id"`
-	Teacher           string      `json:"teacher"`
-	TeacherEmail      string      `json:"teacher_email"`
-	Location          string      `json:"location"`
-	Term              string      `json:"term"`
-	Cost              string      `json:"cost"`
-	MaxStudents       pgtype.Int8 `json:"max_students"`
-	InviteOnly        bool        `json:"invite_only"`
-	CurrentStudents   int64       `json:"current_students"`
-	PeriodIds         []string    `json:"period_ids"`
-	AllowedLegalSexes []LegalSex  `json:"allowed_legal_sexes"`
-	AllowedGradeIds   []string    `json:"allowed_grade_ids"`
+	ID                string          `json:"id"`
+	Name              string          `json:"name"`
+	Description       string          `json:"description"`
+	CategoryID        string          `json:"category_id"`
+	Teacher           string          `json:"teacher"`
+	TeacherEmail      string          `json:"teacher_email"`
+	Location          string          `json:"location"`
+	Term              string          `json:"term"`
+	Cost              string          `json:"cost"`
+	MaxStudents       pgtype.Int8     `json:"max_students"`
+	InviteOnly        bool            `json:"invite_only"`
+	CurrentStudents   int64           `json:"current_students"`
+	PeriodIds         []string        `json:"period_ids"`
+	AllowedLegalSexes []LegalSex      `json:"allowed_legal_sexes"`
+	AllowedGradeIds   []string        `json:"allowed_grade_ids"`
+	SupportTeachers   SupportTeachers `json:"support_teachers"`
 }
 
 type VEnrollment struct {

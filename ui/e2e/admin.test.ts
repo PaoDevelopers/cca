@@ -27,6 +27,7 @@ const courseImportColumns = [
 	"category",
 	"allowed_legal_sexes",
 	"allowed_grades",
+	"support_teachers",
 ]
 
 // How long the tab opened by "Sign in as" has to show the student's
@@ -319,10 +320,8 @@ describe("admin", (): void => {
 		assert.equal(await copy.isDisabled(), true)
 		await page.goto("/admin/#/courses")
 		await page.getByLabel("Select all filtered courses").check()
-		await page.getByText("2 without email").waitFor()
-		await page
-			.getByRole("button", { name: "Copy lead teacher emails" })
-			.click()
+		await page.getByText("2 without lead email").waitFor()
+		await page.getByRole("button", { name: "Copy teacher emails" }).click()
 		await page.waitForFunction(
 			async () =>
 				(await navigator.clipboard.readText()) === "mel@example.org",
@@ -994,6 +993,93 @@ describe("admin", (): void => {
 		})
 	})
 
+	it("lists support teachers on a course for staff and students", async (): Promise<void> => {
+		assert.ok(harness !== null)
+		const stack = harness
+
+		try {
+			const page = await adminPage("#/courses")
+			const row = page.locator("tbody tr", { hasText: "Chess" })
+			await row.getByRole("button", { name: "Edit CH" }).click()
+
+			const editor = page.getByRole("dialog")
+			const add = editor.getByRole("button", {
+				name: "Add support teacher",
+			})
+			await add.click()
+			await add.click()
+			await add.click()
+			await editor.getByLabel("Support teacher 1 name").fill("Mistake")
+			await editor.getByLabel("Support teacher 2 name").fill("Zhao, Ann")
+			await editor
+				.getByLabel("Support teacher 2 e-mail")
+				.fill("ann@example.org")
+			await editor
+				.getByLabel("Support teacher 3 e-mail")
+				.fill("office@example.org")
+			await editor
+				.getByRole("button", { name: "Remove support teacher 1" })
+				.click()
+			await editor.getByRole("button", { name: "Save" }).click()
+			await row.getByText("Zhao, Ann; office@example.org").waitFor()
+
+			await page.locator("input[type=search]").fill("support:ann")
+			await page.getByText(/^1 of \d+ courses shown$/).waitFor()
+
+			// The export, back in again, is the same list; and a file
+			// from before the column existed leaves it alone.
+			const exported = await (
+				await page.request.get("/admin/api/courses/export")
+			).text()
+			assert.ok(
+				exported.includes(
+					'"Zhao, Ann <ann@example.org>; office@example.org"',
+				),
+				exported,
+			)
+			const older = [
+				courseImportColumns.slice(0, -1).join(","),
+				"CH,Chess,,TUE2,10,false,Ray,,S206,Year,,SPORT,,",
+			].join("\n")
+			const stored = async (): Promise<unknown> => {
+				const courses = (await (
+					await page.request.get("/admin/api/courses")
+				).json()) as Array<Record<string, unknown>>
+				return courses.find((c): boolean => c["id"] === "CH")
+			}
+			const original = await stored()
+			for (const file of [exported, older]) {
+				const response = await page.request.post(
+					"/admin/api/courses/import",
+					{
+						multipart: {
+							spreadsheet: {
+								name: "courses.csv",
+								mimeType: "text/csv",
+								buffer: Buffer.from(file),
+							},
+						},
+					},
+				)
+				assert.ok(response.ok(), await response.text())
+				assert.deepEqual(await stored(), original)
+			}
+
+			const student = await stack.contextFor("student", subjects.alice)
+			const own = await student.newPage()
+			await own.goto("/student/")
+			await own.getByRole("button", { name: /All courses/ }).click()
+			const link = own.getByRole("link", { name: "Zhao, Ann" })
+			await link.first().waitFor()
+			assert.equal(
+				await link.first().getAttribute("href"),
+				"mailto:ann@example.org",
+			)
+		} finally {
+			stack.exec("DELETE FROM course_support_teachers")
+		}
+	})
+
 	// The course import is one call to upsert_courses, so a file with
 	// several mistakes must come back naming all of them — that is the
 	// whole reason it is not a loop — and a good file must be
@@ -1003,7 +1089,7 @@ describe("admin", (): void => {
 		await page.getByText("Basketball").waitFor()
 
 		const header = courseImportColumns.join(",")
-		const good = "GOOD,Good course,,MON1,10,false,,,,Season,,SPORT,,"
+		const good = "GOOD,Good course,,MON1,10,false,,,,Season,,SPORT,,,"
 
 		const response = await page.request.post("/admin/api/courses/import", {
 			multipart: {
@@ -1016,9 +1102,9 @@ describe("admin", (): void => {
 							good,
 							// Three distinct mistakes, on three
 							// distinct rows.
-							"lowercase,Bad id,,MON1,10,false,,,,Season,,SPORT,,",
-							"BAD2,Bad category,,MON1,10,false,,,,Season,,NOPE,,",
-							"BAD3,Bad capacity,,MON1,lots,false,,,,Season,,SPORT,,",
+							"lowercase,Bad id,,MON1,10,false,,,,Season,,SPORT,,,",
+							"BAD2,Bad category,,MON1,10,false,,,,Season,,NOPE,,,",
+							"BAD3,Bad capacity,,MON1,lots,false,,,,Season,,SPORT,,,",
 							// Trailing newline, as a spreadsheet writes.
 							"",
 						].join("\n"),
@@ -1044,7 +1130,7 @@ describe("admin", (): void => {
 
 		// And each names the column it was rejected on. Three
 		// distinct mistakes that all read as "this value is wrong"
-		// leave an administrator scanning fourteen columns by hand.
+		// leave an administrator scanning fifteen columns by hand.
 		assert.deepEqual(
 			body.error.malformed
 				.slice()
@@ -1069,7 +1155,7 @@ describe("admin", (): void => {
 
 		const file = [
 			courseImportColumns.join(","),
-			"YOGA,Yoga,Calm,WED3,15,false,Sam,,Studio,Season,,SPORT,F,Y9",
+			"YOGA,Yoga,Calm,WED3,15,false,Sam,,Studio,Season,,SPORT,F,Y9,Ann <ann@example.org>; bo@example.org",
 			"",
 		].join("\n")
 
@@ -1123,9 +1209,9 @@ describe("admin", (): void => {
 		// report success, with nothing to say "First" was discarded.
 		const file = [
 			courseImportColumns.join(","),
-			"DUP,First,,WED3,10,false,,,,Season,,SPORT,,",
-			"KEEP,Fine,,WED3,10,false,,,,Season,,SPORT,,",
-			"DUP,Second,,WED3,10,false,,,,Season,,SPORT,,",
+			"DUP,First,,WED3,10,false,,,,Season,,SPORT,,,",
+			"KEEP,Fine,,WED3,10,false,,,,Season,,SPORT,,,",
+			"DUP,Second,,WED3,10,false,,,,Season,,SPORT,,,",
 			"",
 		].join("\n")
 
@@ -1177,9 +1263,9 @@ describe("admin", (): void => {
 		// still means a cap that admits nobody.
 		const file = [
 			courseImportColumns.join(","),
-			"OPEN1,Open one,,WED3,,false,,,,Season,,SPORT,,",
-			"OPEN2,Open two,,WED3,unlimited,false,,,,Season,,SPORT,,",
-			"SHUT,Shut,,WED3,0,false,,,,Season,,SPORT,,",
+			"OPEN1,Open one,,WED3,,false,,,,Season,,SPORT,,,",
+			"OPEN2,Open two,,WED3,unlimited,false,,,,Season,,SPORT,,,",
+			"SHUT,Shut,,WED3,0,false,,,,Season,,SPORT,,,",
 			"",
 		].join("\n")
 

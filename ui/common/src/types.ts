@@ -58,13 +58,21 @@ export interface Grade {
 	requirements: Requirement[]
 }
 
+// name is "" where only the address is known.
+export interface SupportTeacher {
+	name: string
+	email: string
+}
+
 export interface Course {
 	id: EntityID
 	name: string
 	description: string
 	category_id: EntityID
+	// The lead teacher.
 	teacher: string
 	teacher_email: string
+	support_teachers: SupportTeacher[]
 	location: string
 	term: string
 	cost: string

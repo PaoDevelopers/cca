@@ -26,6 +26,10 @@ sql:
             go_type: "string"
           - db_type: "trimmed_text_opt"
             go_type: "string"
+          # One JSONB shape with a struct of its own.
+          - db_type: "support_teachers"
+            go_type:
+              type: "SupportTeachers"
           # A count is an int64 in Go; the range is the database's.
           - db_type: "count_value"
             go_type: "int64"

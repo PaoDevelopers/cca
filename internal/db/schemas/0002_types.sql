@@ -206,3 +206,22 @@ CREATE DOMAIN trimmed_text_opt AS TEXT
 -- that boundary, so every value the database will accept is one the
 -- browser can hold exactly and hand back unaltered.
 CREATE DOMAIN count_value AS BIGINT CHECK (VALUE >= 0 AND VALUE <= 1000000);
+
+-- One e-mail address that can be written inside "Name <address>" and in
+-- a list separated by semicolons or commas, which is how a spreadsheet
+-- cell and a mail client each carry several. Not a full grammar: what
+-- an address may be is the mail server's business.
+CREATE DOMAIN email_address AS TEXT
+	CHECK (VALUE ~ '^[^[:space:]@<>;,]+@[^[:space:]@<>;,]+$'
+		AND is_single_line(VALUE));
+
+-- The name half of the same spelling; '' where only an address is
+-- known. A comma is allowed: "Chan, Amy" is a name.
+CREATE DOMAIN support_teacher_name AS TEXT
+	CHECK (is_single_line(VALUE) AND VALUE !~ '[<>;]');
+
+-- A course's support teachers as its read model publishes them: an
+-- array of {name, email} in the order staff listed them. A domain so
+-- that the application can give it a type of its own.
+CREATE DOMAIN support_teachers AS JSONB
+	CHECK (jsonb_typeof(VALUE) = 'array');

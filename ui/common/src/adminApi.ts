@@ -11,6 +11,7 @@ import type {
 	PeriodID,
 	RequirementStatus,
 	StudentID,
+	SupportTeacher,
 	Violation,
 } from "./types"
 
@@ -205,6 +206,7 @@ export interface CourseInput {
 	category_id: EntityID
 	teacher: string
 	teacher_email: string
+	support_teachers: SupportTeacher[]
 	location: string
 	term: string
 	cost: string

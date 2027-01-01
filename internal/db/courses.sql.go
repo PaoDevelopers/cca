@@ -12,25 +12,26 @@ import (
 )
 
 const createCourse = `-- name: CreateCourse :exec
-SELECT create_course($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-	$11, $12, $13, $14)
+SELECT create_course($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+	$12, $13, $14, $15)
 `
 
 type CreateCourseParams struct {
-	PCourseID     string      `json:"p_course_id"`
-	PName         string      `json:"p_name"`
-	PDescription  string      `json:"p_description"`
-	PCategoryID   string      `json:"p_category_id"`
-	PTeacher      string      `json:"p_teacher"`
-	PTeacherEmail string      `json:"p_teacher_email"`
-	PLocation     string      `json:"p_location"`
-	PTerm         string      `json:"p_term"`
-	PCost         string      `json:"p_cost"`
-	PInviteOnly   bool        `json:"p_invite_only"`
-	PMaxStudents  pgtype.Int8 `json:"p_max_students"`
-	PPeriodIds    []string    `json:"p_period_ids"`
-	PLegalSexes   []LegalSex  `json:"p_legal_sexes"`
-	PGradeIds     []string    `json:"p_grade_ids"`
+	PCourseID        string      `json:"p_course_id"`
+	PName            string      `json:"p_name"`
+	PDescription     string      `json:"p_description"`
+	PCategoryID      string      `json:"p_category_id"`
+	PTeacher         string      `json:"p_teacher"`
+	PTeacherEmail    string      `json:"p_teacher_email"`
+	PSupportTeachers []byte      `json:"p_support_teachers"`
+	PLocation        string      `json:"p_location"`
+	PTerm            string      `json:"p_term"`
+	PCost            string      `json:"p_cost"`
+	PInviteOnly      bool        `json:"p_invite_only"`
+	PMaxStudents     pgtype.Int8 `json:"p_max_students"`
+	PPeriodIds       []string    `json:"p_period_ids"`
+	PLegalSexes      []LegalSex  `json:"p_legal_sexes"`
+	PGradeIds        []string    `json:"p_grade_ids"`
 }
 
 // p_max_students is named rather than positional because it is the
@@ -45,6 +46,7 @@ func (q *Queries) CreateCourse(ctx context.Context, arg CreateCourseParams) erro
 		arg.PCategoryID,
 		arg.PTeacher,
 		arg.PTeacherEmail,
+		arg.PSupportTeachers,
 		arg.PLocation,
 		arg.PTerm,
 		arg.PCost,
@@ -67,30 +69,31 @@ func (q *Queries) DeleteCourse(ctx context.Context, pCourseID string) error {
 }
 
 const getAdminCourses = `-- name: GetAdminCourses :many
-SELECT v.id, v.name, v.description, v.category_id, v.teacher, v.teacher_email, v.location, v.term, v.cost, v.max_students, v.invite_only, v.current_students, v.period_ids, v.allowed_legal_sexes, v.allowed_grade_ids, c.keep_for_next_block, c.review_status
+SELECT v.id, v.name, v.description, v.category_id, v.teacher, v.teacher_email, v.location, v.term, v.cost, v.max_students, v.invite_only, v.current_students, v.period_ids, v.allowed_legal_sexes, v.allowed_grade_ids, v.support_teachers, c.keep_for_next_block, c.review_status
 FROM v_courses v
 JOIN courses c ON c.id = v.id
 ORDER BY v.id
 `
 
 type GetAdminCoursesRow struct {
-	ID                string       `json:"id"`
-	Name              string       `json:"name"`
-	Description       string       `json:"description"`
-	CategoryID        string       `json:"category_id"`
-	Teacher           string       `json:"teacher"`
-	TeacherEmail      string       `json:"teacher_email"`
-	Location          string       `json:"location"`
-	Term              string       `json:"term"`
-	Cost              string       `json:"cost"`
-	MaxStudents       pgtype.Int8  `json:"max_students"`
-	InviteOnly        bool         `json:"invite_only"`
-	CurrentStudents   int64        `json:"current_students"`
-	PeriodIds         []string     `json:"period_ids"`
-	AllowedLegalSexes []LegalSex   `json:"allowed_legal_sexes"`
-	AllowedGradeIds   []string     `json:"allowed_grade_ids"`
-	KeepForNextBlock  bool         `json:"keep_for_next_block"`
-	ReviewStatus      ReviewStatus `json:"review_status"`
+	ID                string          `json:"id"`
+	Name              string          `json:"name"`
+	Description       string          `json:"description"`
+	CategoryID        string          `json:"category_id"`
+	Teacher           string          `json:"teacher"`
+	TeacherEmail      string          `json:"teacher_email"`
+	Location          string          `json:"location"`
+	Term              string          `json:"term"`
+	Cost              string          `json:"cost"`
+	MaxStudents       pgtype.Int8     `json:"max_students"`
+	InviteOnly        bool            `json:"invite_only"`
+	CurrentStudents   int64           `json:"current_students"`
+	PeriodIds         []string        `json:"period_ids"`
+	AllowedLegalSexes []LegalSex      `json:"allowed_legal_sexes"`
+	AllowedGradeIds   []string        `json:"allowed_grade_ids"`
+	SupportTeachers   SupportTeachers `json:"support_teachers"`
+	KeepForNextBlock  bool            `json:"keep_for_next_block"`
+	ReviewStatus      ReviewStatus    `json:"review_status"`
 }
 
 func (q *Queries) GetAdminCourses(ctx context.Context) ([]GetAdminCoursesRow, error) {
@@ -118,6 +121,7 @@ func (q *Queries) GetAdminCourses(ctx context.Context) ([]GetAdminCoursesRow, er
 			&i.PeriodIds,
 			&i.AllowedLegalSexes,
 			&i.AllowedGradeIds,
+			&i.SupportTeachers,
 			&i.KeepForNextBlock,
 			&i.ReviewStatus,
 		); err != nil {
@@ -167,7 +171,7 @@ func (q *Queries) GetCourseCountsByIDs(ctx context.Context, courseIds []string) 
 }
 
 const getCourses = `-- name: GetCourses :many
-SELECT id, name, description, category_id, teacher, teacher_email, location, term, cost, max_students, invite_only, current_students, period_ids, allowed_legal_sexes, allowed_grade_ids FROM v_courses ORDER BY id
+SELECT id, name, description, category_id, teacher, teacher_email, location, term, cost, max_students, invite_only, current_students, period_ids, allowed_legal_sexes, allowed_grade_ids, support_teachers FROM v_courses ORDER BY id
 `
 
 func (q *Queries) GetCourses(ctx context.Context) ([]VCourse, error) {
@@ -195,6 +199,74 @@ func (q *Queries) GetCourses(ctx context.Context) ([]VCourse, error) {
 			&i.PeriodIds,
 			&i.AllowedLegalSexes,
 			&i.AllowedGradeIds,
+			&i.SupportTeachers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCoursesForExport = `-- name: GetCoursesForExport :many
+SELECT v.id, v.name, v.description, v.category_id, v.teacher, v.teacher_email, v.location, v.term, v.cost, v.max_students, v.invite_only, v.current_students, v.period_ids, v.allowed_legal_sexes, v.allowed_grade_ids, v.support_teachers, format_support_teachers(v.support_teachers)::TEXT
+	AS support_teachers_cell
+FROM v_courses v
+ORDER BY v.id
+`
+
+type GetCoursesForExportRow struct {
+	ID                  string          `json:"id"`
+	Name                string          `json:"name"`
+	Description         string          `json:"description"`
+	CategoryID          string          `json:"category_id"`
+	Teacher             string          `json:"teacher"`
+	TeacherEmail        string          `json:"teacher_email"`
+	Location            string          `json:"location"`
+	Term                string          `json:"term"`
+	Cost                string          `json:"cost"`
+	MaxStudents         pgtype.Int8     `json:"max_students"`
+	InviteOnly          bool            `json:"invite_only"`
+	CurrentStudents     int64           `json:"current_students"`
+	PeriodIds           []string        `json:"period_ids"`
+	AllowedLegalSexes   []LegalSex      `json:"allowed_legal_sexes"`
+	AllowedGradeIds     []string        `json:"allowed_grade_ids"`
+	SupportTeachers     SupportTeachers `json:"support_teachers"`
+	SupportTeachersCell string          `json:"support_teachers_cell"`
+}
+
+// The export's rows: the catalogue, with the one list whose spelling in
+// a cell is the schema's to decide already spelt.
+func (q *Queries) GetCoursesForExport(ctx context.Context) ([]GetCoursesForExportRow, error) {
+	rows, err := q.db.Query(ctx, getCoursesForExport)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCoursesForExportRow
+	for rows.Next() {
+		var i GetCoursesForExportRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.CategoryID,
+			&i.Teacher,
+			&i.TeacherEmail,
+			&i.Location,
+			&i.Term,
+			&i.Cost,
+			&i.MaxStudents,
+			&i.InviteOnly,
+			&i.CurrentStudents,
+			&i.PeriodIds,
+			&i.AllowedLegalSexes,
+			&i.AllowedGradeIds,
+			&i.SupportTeachers,
+			&i.SupportTeachersCell,
 		); err != nil {
 			return nil, err
 		}
@@ -224,26 +296,27 @@ func (q *Queries) RenameCourseID(ctx context.Context, arg RenameCourseIDParams) 
 }
 
 const updateCourse = `-- name: UpdateCourse :exec
-SELECT update_course($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-	$11, $12, $13, $14, $15)
+SELECT update_course($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+	$12, $13, $14, $15, $16)
 `
 
 type UpdateCourseParams struct {
-	PCourseID     string      `json:"p_course_id"`
-	PName         string      `json:"p_name"`
-	PDescription  string      `json:"p_description"`
-	PCategoryID   string      `json:"p_category_id"`
-	PTeacher      string      `json:"p_teacher"`
-	PTeacherEmail string      `json:"p_teacher_email"`
-	PLocation     string      `json:"p_location"`
-	PTerm         string      `json:"p_term"`
-	PCost         string      `json:"p_cost"`
-	PInviteOnly   bool        `json:"p_invite_only"`
-	PMaxStudents  pgtype.Int8 `json:"p_max_students"`
-	PPeriodIds    []string    `json:"p_period_ids"`
-	PLegalSexes   []LegalSex  `json:"p_legal_sexes"`
-	PGradeIds     []string    `json:"p_grade_ids"`
-	PAccept       []string    `json:"p_accept"`
+	PCourseID        string      `json:"p_course_id"`
+	PName            string      `json:"p_name"`
+	PDescription     string      `json:"p_description"`
+	PCategoryID      string      `json:"p_category_id"`
+	PTeacher         string      `json:"p_teacher"`
+	PTeacherEmail    string      `json:"p_teacher_email"`
+	PSupportTeachers []byte      `json:"p_support_teachers"`
+	PLocation        string      `json:"p_location"`
+	PTerm            string      `json:"p_term"`
+	PCost            string      `json:"p_cost"`
+	PInviteOnly      bool        `json:"p_invite_only"`
+	PMaxStudents     pgtype.Int8 `json:"p_max_students"`
+	PPeriodIds       []string    `json:"p_period_ids"`
+	PLegalSexes      []LegalSex  `json:"p_legal_sexes"`
+	PGradeIds        []string    `json:"p_grade_ids"`
+	PAccept          []string    `json:"p_accept"`
 }
 
 func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) error {
@@ -254,6 +327,7 @@ func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) erro
 		arg.PCategoryID,
 		arg.PTeacher,
 		arg.PTeacherEmail,
+		arg.PSupportTeachers,
 		arg.PLocation,
 		arg.PTerm,
 		arg.PCost,
